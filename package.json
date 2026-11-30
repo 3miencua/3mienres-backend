@@ -11,14 +11,13 @@
                        "url":  "git+https://github.com/hao05dev/3mienres-backend.git"
                    },
     "license":  "ISC",
-    "author":  "Nguyá»…n HoÃ ng HÃ o",
+    "author":  "NguyÃ¡Â»â€¦n HoÃƒÂ ng HÃƒÂ o",
     "type":  "commonjs",
     "main":  "index.js",
     "scripts":  {
                     "test":  "jest",
                     "dev":  "nodemon server.js",
-                    "start":  "node server.js",
-                    "seed":  "node seed.js"
+                    "start":  "node server.js"
                 },
     "dependencies":  {
                          "@google/generative-ai":  "^0.24.1",
