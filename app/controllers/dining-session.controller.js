@@ -3,12 +3,12 @@ const Reservation = require("../models/reservation.model");
 const Table = require("../models/table.model");
 const Order = require("../models/order.model");
 const User = require("../models/user.model");
-const RestaurantSetting = require("../models/setting.model");
 const AppError = require("../app-error");
 const { generateUniqueCode } = require("../utils/code-generator");
 const { emitEvent } = require("../socket");
 const { logAction } = require("../utils/audit");
 const tableEngine = require("../utils/table-engine");
+const seatingPolicy = require("../utils/seating-policy");
 
 // 1. Check-in cho khách đã đặt bàn trước (Reservation -> DiningSession)
 exports.checkInReservation = async (req, res, next) => {
@@ -340,13 +340,9 @@ exports.createWalkInSession = async (req, res, next) => {
     }
 
     // Đọc thời lượng mặc định của nhà hàng (VD: 120 phút)
-    let durationMinutes = 120;
-    const settings = await RestaurantSetting.findOne();
-    if (settings && settings.reservation && settings.reservation.defaultDurationMinutes) {
-      durationMinutes = settings.reservation.defaultDurationMinutes;
-    }
-
+    // Lớp 1 (§9.8): khách vãng lai cũng tính thời lượng theo số khách + khung giờ
     const now = new Date();
+    const durationMinutes = seatingPolicy.durationFor(guestsCount, now, await seatingPolicy.loadSeatingPolicy());
     const expectedEndTime = new Date(now.getTime() + durationMinutes * 60000);
 
     // Tự động tìm & gắn tài khoản thành viên qua SĐT (nếu có) để tích lũy chi tiêu
@@ -640,6 +636,133 @@ exports.getSessionById = async (req, res, next) => {
     }
     res.status(200).json({
       status: "success",
+      data: { session },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+// ---------------------------------------------------------------------------
+// Lớp 3 (§9.8): cảnh báo sớm bàn sắp hết giờ / ngồi lố và gia hạn có kiểm tra xung đột
+// ---------------------------------------------------------------------------
+
+// Đơn kế tiếp (PENDING/CONFIRMED) trên các bàn của 1 phiên, trong khoảng [from, until]
+async function findNextReservations(tableIds, from, until) {
+  return Reservation.find({
+    status: { $in: ["PENDING", "CONFIRMED"] },
+    tables: { $in: tableIds },
+    startAt: { $gte: from, $lte: until },
+  })
+    .sort({ startAt: 1 })
+    .select("reservationCode customerName customerPhone guestsCount startAt endAt tables");
+}
+
+// Gợi ý bàn khác cho đơn kế tiếp để khách đang ngồi không phải đứng dậy
+async function alternativesFor(reservation, sessionTableIds) {
+  const occupied = await tableEngine.getOccupiedTableIds(reservation.startAt, reservation.endAt, reservation._id);
+  const allTables = await Table.find({ isActive: { $ne: false }, status: { $ne: "MAINTENANCE" } }).select(
+    "tableNumber capacity area"
+  );
+  const firstTable = allTables.find((t) => sessionTableIds.map(String).includes(t._id.toString()));
+  return seatingPolicy
+    .suggestAlternativeTables(allTables, occupied, {
+      guests: reservation.guestsCount,
+      preferArea: firstTable ? firstTable.area : null,
+      excludeIds: sessionTableIds,
+    })
+    .map((t) => ({ _id: t._id, tableNumber: t.tableNumber, capacity: t.capacity, area: t.area }));
+}
+
+// 8. GET /dining-sessions/overrun-alerts — bàn sắp hết giờ / đã quá giờ, kèm đơn kế tiếp bị ảnh hưởng
+exports.getOverrunAlerts = async (req, res, next) => {
+  try {
+    const now = new Date();
+    const [policy, timing] = await Promise.all([seatingPolicy.loadSeatingPolicy(), tableEngine.loadTiming()]);
+    const sessions = await DiningSession.find({ status: "ACTIVE" }).populate("tables", "tableNumber capacity area");
+
+    const alerts = [];
+    for (const s of sessions) {
+      const tableIds = (s.tables || []).filter(Boolean).map((t) => t._id);
+      const until = new Date(now.getTime() + policy.lookaheadMinutes * 60000);
+      const [nextRes] = await findNextReservations(tableIds, now, until);
+      const status = seatingPolicy.classifyOverrun(s, now, nextRes, policy, timing);
+      if (status.state === "OK") continue;
+
+      alerts.push({
+        session: {
+          _id: s._id,
+          sessionCode: s.sessionCode,
+          customerName: s.customerName,
+          actualGuestsCount: s.actualGuestsCount,
+          tables: s.tables,
+          expectedEndTime: s.expectedEndTime,
+        },
+        ...status,
+        nextReservation: nextRes || null,
+        alternatives: nextRes && status.risk ? await alternativesFor(nextRes, tableIds) : [],
+      });
+    }
+
+    // Bàn có rủi ro làm trễ khách sau lên đầu, rồi tới bàn quá giờ lâu nhất
+    alerts.sort((a, b) => Number(b.risk) - Number(a.risk) || (a.minutesLeft ?? 0) - (b.minutesLeft ?? 0));
+
+    res.status(200).json({ status: "success", results: alerts.length, data: { alerts } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// 9. PATCH /dining-sessions/:id/extend — gia hạn giờ ngồi { minutes }
+// Không vướng đơn nào thì gia hạn luôn; vướng thì trả 409 kèm đơn bị ảnh hưởng và bàn thay thế
+// để lễ tân chuyển đơn sau sang bàn khác (PATCH /reservations/:id/admin-reschedule) rồi gia hạn lại.
+exports.extendSession = async (req, res, next) => {
+  try {
+    const [policy, timing] = await Promise.all([seatingPolicy.loadSeatingPolicy(), tableEngine.loadTiming()]);
+    const minutes = req.body.minutes === undefined ? policy.extendStepMinutes : parseInt(req.body.minutes, 10);
+    if (!Number.isInteger(minutes) || minutes <= 0 || minutes > policy.maxExtendMinutes) {
+      return next(new AppError(`Số phút gia hạn phải từ 1 đến ${policy.maxExtendMinutes}`, 400));
+    }
+
+    const session = await DiningSession.findById(req.params.id);
+    if (!session) return next(new AppError("Không tìm thấy phiên dùng bữa này", 404));
+    if (session.status !== "ACTIVE") {
+      return next(new AppError("Chỉ gia hạn được bàn đang có khách ngồi", 409));
+    }
+
+    const now = new Date();
+    const newEnd = seatingPolicy.extendedEndTime(session, minutes, now);
+    // Bàn phải dọn xong trước giờ khách sau đến
+    const freeAt = new Date(newEnd.getTime() + timing.cleanupMinutes * 60000);
+    const conflicts = await findNextReservations(session.tables, now, freeAt);
+
+    if (conflicts.length > 0) {
+      const details = [];
+      for (const r of conflicts) {
+        details.push({ reservation: r, alternatives: await alternativesFor(r, session.tables) });
+      }
+      return res.status(409).json({
+        status: "fail",
+        message: `Không gia hạn được: bàn đã có ${conflicts.length} đơn đặt trước trong khoảng này. Chuyển đơn đó sang bàn khác rồi gia hạn lại.`,
+        data: { requestedEndTime: newEnd, conflicts: details },
+      });
+    }
+
+    const previousEnd = session.expectedEndTime;
+    session.expectedEndTime = newEnd;
+    await session.save();
+
+    emitEvent("sessions:changed");
+    emitEvent("tables:changed");
+    logAction(req, "EXTEND_SESSION", "DiningSession", session._id, {
+      sessionCode: session.sessionCode,
+      minutes,
+      from: previousEnd,
+      to: newEnd,
+    });
+
+    res.status(200).json({
+      status: "success",
+      message: `Đã gia hạn thêm ${minutes} phút, bàn dự kiến trống lúc ${newEnd.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" })}.`,
       data: { session },
     });
   } catch (error) {

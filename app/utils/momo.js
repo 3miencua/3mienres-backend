@@ -56,3 +56,32 @@ exports.verifySignature = (secretKey, params) => {
   const { signature, ...rest } = params;
   return exports.buildSignature(secretKey, rest) === signature;
 };
+
+// Các trường MoMo dùng để ký kết quả trả về (redirect & IPN), theo tài liệu MoMo v2.
+const RESULT_SIGNATURE_FIELDS = [
+  "amount",
+  "extraData",
+  "message",
+  "orderId",
+  "orderInfo",
+  "orderType",
+  "partnerCode",
+  "payType",
+  "requestId",
+  "responseTime",
+  "resultCode",
+  "transId",
+];
+
+// Xác thực chữ ký kết quả thanh toán MoMo (redirect/IPN).
+// Chỉ lấy đúng các trường MoMo ký + accessKey từ cấu hình, bỏ qua tham số lạ do client gắn thêm.
+exports.verifyResultSignature = (config, params) => {
+  const signable = { accessKey: config.accessKey };
+  RESULT_SIGNATURE_FIELDS.forEach((k) => {
+    signable[k] = params[k] === undefined || params[k] === null ? "" : params[k];
+  });
+  const expected = exports.buildSignature(config.secretKey, signable);
+  const received = Buffer.from(String(params.signature || ""));
+  const exp = Buffer.from(expected);
+  return received.length === exp.length && crypto.timingSafeEqual(received, exp);
+};

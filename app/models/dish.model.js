@@ -38,9 +38,10 @@ const dishSchema = new mongoose.Schema({
     type: Boolean,
     default: true,
   },
+  // Key ảnh trên R2, VD "dishes/bac/pho-bo" (FE ghép /card.webp, /thumb.webp...). Rỗng = chưa có ảnh, FE hiện skeleton.
   image: {
     type: String,
-    required: [true, "Ảnh món ăn là bắt buộc"],
+    default: "",
   },
   images: {
     type: [String],

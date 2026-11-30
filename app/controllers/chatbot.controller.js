@@ -12,6 +12,7 @@ const AppError = require("../app-error");
 const ragService = require("../services/rag.service");
 const geminiService = require("../services/gemini.service");
 const tableEngine = require("../utils/table-engine");
+const seatingPolicy = require("../utils/seating-policy");
 const { generateVietQRUrl, generateCheckInQRUrl } = require("../utils/vietqr");
 const { emitEvent } = require("../socket");
 
@@ -155,7 +156,8 @@ exports.processChat = async (req, res, next) => {
         startTime.setDate(startTime.getDate() + 1);
       }
 
-      const durationMinutes = ragContext.policies?.durationMinutes || 120;
+      const seating = await seatingPolicy.loadSeatingPolicy();
+      const durationMinutes = seatingPolicy.durationFor(guests, startTime, seating);
       const endTime = new Date(startTime.getTime() + durationMinutes * 60000);
 
       // Tra cứu và liên kết các món ăn đặt trước
@@ -199,7 +201,13 @@ exports.processChat = async (req, res, next) => {
       // Kiểm tra bàn trống và chạy thuật toán xếp bàn / ghép bàn
       const occupiedTableIds = await tableEngine.getOccupiedTableIds(startTime, endTime);
       const allTables = await Table.find({ isActive: { $ne: false }, status: { $ne: "MAINTENANCE" } }).populate("area", "name");
-      const availableTables = allTables.filter((t) => !occupiedTableIds.has(t._id.toString()));
+      // Kênh online: giờ cao điểm giữ lại bàn dự phòng mỗi khu (§9.8 lớp 2)
+      const availableTables = seatingPolicy.holdSpareTables(
+        allTables.filter((t) => !occupiedTableIds.has(t._id.toString())),
+        allTables,
+        startTime,
+        seating
+      ).bookable;
 
       let assignedTables = [];
       let isCombined = false;
@@ -333,8 +341,7 @@ exports.confirmBookingFromChat = async (req, res, next) => {
     const conflictReservation = await Reservation.findOne({
       status: { $in: ["PENDING", "CONFIRMED", "ARRIVED"] },
       tables: { $in: tableIds },
-      startAt: { $lt: endTime },
-      endAt: { $gt: startTime },
+      ...tableEngine.overlapWithCleanup(startTime, endTime, await tableEngine.loadTiming()),
     });
 
     if (conflictReservation) {

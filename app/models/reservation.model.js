@@ -66,6 +66,12 @@ const reservationSchema = new mongoose.Schema(
         ref: "Table",
       },
     ],
+    // AUTO: nhà hàng tự xếp (lễ tân được đổi bàn khi check-in); GUEST_PICKED: khách tự chọn bàn cụ thể
+    tableAssignment: {
+      type: String,
+      enum: ["AUTO", "GUEST_PICKED"],
+      default: "AUTO",
+    },
     // Đánh dấu đơn này có sử dụng ghép bàn (nhiều bàn kề nhau) hay không
     isCombined: {
       type: Boolean,
@@ -111,7 +117,7 @@ const reservationSchema = new mongoose.Schema(
     },
     depositMethod: {
       type: String,
-      enum: ["CASH", "TRANSFER", "BANK_TRANSFER"],
+      enum: ["CASH", "TRANSFER", "BANK_TRANSFER", "VNPAY", "MOMO"],
       default: "TRANSFER", // Phương thức nộp cọc: Tiền mặt tại quầy hoặc Chuyển khoản VietQR
     },
     depositConfirmedAt: {

@@ -4,6 +4,7 @@ const { roundMoney } = require("./money");
 const getRestaurantPaymentSettings = async () => {
   let durationMinutes = 120;
   let defaultDeposit = 100000;
+  let gracePeriodMinutes = 15;
   let bankInfo = {
     bankId: "MB",
     accountNo: "0988776655",
@@ -13,13 +14,14 @@ const getRestaurantPaymentSettings = async () => {
   const settings = await RestaurantSetting.findOne();
   if (settings?.reservation) {
     durationMinutes = settings.reservation.defaultDurationMinutes || durationMinutes;
+    if (Number.isFinite(settings.reservation.gracePeriodMinutes)) gracePeriodMinutes = settings.reservation.gracePeriodMinutes;
     if (settings.reservation.defaultDepositAmount !== undefined) {
       defaultDeposit = settings.reservation.defaultDepositAmount;
     }
   }
   if (settings?.bankAccount) bankInfo = settings.bankAccount;
 
-  return { durationMinutes, defaultDeposit, bankInfo };
+  return { durationMinutes, defaultDeposit, gracePeriodMinutes, bankInfo };
 };
 
 // Tính số tiền cọc sẽ hoàn lại theo chính sách:

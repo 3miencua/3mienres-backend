@@ -1,5 +1,6 @@
 const User = require("../models/user.model");
 const AppError = require("../app-error");
+const { revokeAllForUser } = require("../utils/refresh-token");
 const { isValidEmail, isValidPhone } = require("../utils/validate");
 const { getPagination, buildPaginationMeta } = require("../utils/pagination");
 
@@ -63,6 +64,8 @@ exports.changePassword = async (req, res, next) => {
 
     user.password = newPassword;
     await user.save();
+    // Đổi mật khẩu → thu hồi mọi phiên đăng nhập (refresh token cũ không dùng được nữa)
+    await revokeAllForUser(user._id);
 
     res.status(200).json({ status: "success", message: "Đổi mật khẩu thành công" });
   } catch (error) {
@@ -175,6 +178,9 @@ exports.updateUserByAdmin = async (req, res, next) => {
       return next(new AppError("Vai trò không hợp lệ", 400));
     }
 
+    const previousRole = user.role;
+    const previousActive = user.isActive;
+
     if (name) user.name = name.trim();
     if (phone) user.phone = phone.trim();
     if (role) user.role = role;
@@ -190,6 +196,11 @@ exports.updateUserByAdmin = async (req, res, next) => {
 
     await user.save();
     user.password = undefined;
+
+    // Bị khóa hoặc đổi quyền → thu hồi mọi phiên; quyền mới có hiệu lực chậm nhất khi access token hết hạn
+    if ((previousActive !== false && user.isActive === false) || previousRole !== user.role) {
+      await revokeAllForUser(user._id);
+    }
 
     res.status(200).json({
       status: "success",
@@ -216,6 +227,7 @@ exports.resetPasswordByAdmin = async (req, res, next) => {
 
     user.password = newPassword;
     await user.save();
+    await revokeAllForUser(user._id);
 
     res.status(200).json({
       status: "success",

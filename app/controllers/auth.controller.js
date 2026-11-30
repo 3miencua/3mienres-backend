@@ -1,11 +1,19 @@
-const jwt = require("jsonwebtoken");
 const User = require("../models/user.model");
 const AppError = require("../app-error");
 const config = require("../config");
-const { signtoken, signAccessToken, signRefreshToken } = require("../utils/jwt");
+const { signtoken, signAccessToken } = require("../utils/jwt");
+const {
+  RefreshError,
+  issueRefreshToken,
+  rotateRefreshToken,
+  revokeByToken,
+  revokeAllForUser,
+  setRefreshCookie,
+  clearRefreshCookie,
+  readRefreshCookie,
+} = require("../utils/refresh-token");
 
 const allowedRegisterRole = "customer";
-const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 ngày
 
 const sanitizeAuthPayload = (payload = {}) => {
   const name = payload.name?.trim();
@@ -17,24 +25,26 @@ const sanitizeAuthPayload = (payload = {}) => {
   return { name, email, password, phone, role };
 };
 
-// Cấp & lưu refresh token mới cho user
-const issueRefreshToken = async (user) => {
-  const refreshToken = signRefreshToken(user._id);
-  user.refreshToken = refreshToken;
-  user.refreshTokenExpires = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
-  await user.save();
-  return refreshToken;
+// Chống CSRF cho các endpoint dựa vào cookie: trình duyệt luôn gửi header Origin với POST cross-site,
+// nên từ chối khi Origin có mặt mà không nằm trong danh sách cho phép.
+const rejectForeignOrigin = (req, next) => {
+  const origin = req.headers.origin;
+  if (origin && !config.isAllowedOrigin(origin)) {
+    next(new AppError("Nguồn yêu cầu không hợp lệ", 403));
+    return true;
+  }
+  return false;
 };
 
-const createAuthResponse = (res, statusCode, user, refreshToken) => {
+// Trả access token trong body, refresh token trong cookie HttpOnly (JS phía client không đọc được)
+const createAuthResponse = (res, statusCode, user, refresh) => {
   const accessToken = signAccessToken(user._id);
   user.password = undefined;
-  user.refreshToken = undefined;
+  setRefreshCookie(res, refresh.token, refresh.expiresAt);
 
   return res.status(statusCode).json({
     status: "success",
     token: accessToken,
-    refreshToken,
     data: { user },
   });
 };
@@ -78,8 +88,8 @@ exports.register = async (req, res, next) => {
       role: allowedRegisterRole,
     });
 
-    const refreshToken = await issueRefreshToken(newUser);
-    return createAuthResponse(res, 201, newUser, refreshToken);
+    const refresh = await issueRefreshToken(newUser._id, { userAgent: req.headers["user-agent"] });
+    return createAuthResponse(res, 201, newUser, refresh);
   } catch (error) {
     next(error);
   }
@@ -93,7 +103,7 @@ exports.login = async (req, res, next) => {
       return next(new AppError("Vui lòng cung cấp email và mật khẩu", 400));
     }
 
-    const user = await User.findOne({ email }).select("+password +refreshToken");
+    const user = await User.findOne({ email }).select("+password");
     if (!user) {
       return next(new AppError("Email hoặc mật khẩu không đúng", 401));
     }
@@ -107,8 +117,8 @@ exports.login = async (req, res, next) => {
       return next(new AppError("Email hoặc mật khẩu không đúng", 401));
     }
 
-    const refreshToken = await issueRefreshToken(user);
-    return createAuthResponse(res, 200, user, refreshToken);
+    const refresh = await issueRefreshToken(user._id, { userAgent: req.headers["user-agent"] });
+    return createAuthResponse(res, 200, user, refresh);
   } catch (error) {
     next(error);
   }
@@ -121,48 +131,51 @@ exports.me = async (req, res) => {
   });
 };
 
-// Cấp lại access token mới từ refresh token
+// Cấp lại access token mới từ refresh token (đọc từ cookie HttpOnly), đồng thời xoay vòng refresh token
 exports.refresh = async (req, res, next) => {
   try {
-    const { refreshToken } = req.body;
-    if (!refreshToken) {
-      return next(new AppError("Thiếu refresh token", 400));
+    if (rejectForeignOrigin(req, next)) return;
+
+    const rotated = await rotateRefreshToken(readRefreshCookie(req), {
+      userAgent: req.headers["user-agent"],
+    });
+
+    const user = await User.findById(rotated.userId);
+    if (!user || user.isActive === false) {
+      await revokeAllForUser(rotated.userId);
+      clearRefreshCookie(res);
+      return next(new AppError("Phiên đăng nhập không còn hợp lệ, vui lòng đăng nhập lại", 401));
     }
 
-    const decoded = jwt.verify(refreshToken, config.jwtSecret);
-    if (decoded.type !== "refresh") {
-      return next(new AppError("Token không hợp lệ", 401));
-    }
-
-    const user = await User.findById(decoded.id).select("+refreshToken");
-    if (!user || user.refreshToken !== refreshToken) {
-      return next(new AppError("Refresh token không hợp lệ", 401));
-    }
-    if (user.refreshTokenExpires && new Date(user.refreshTokenExpires) < new Date()) {
-      return next(new AppError("Refresh token đã hết hạn, vui lòng đăng nhập lại", 401));
-    }
-
-    // Xoay vòng refresh token mới
-    const newRefreshToken = await issueRefreshToken(user);
-    return createAuthResponse(res, 200, user, newRefreshToken);
+    return createAuthResponse(res, 200, user, rotated);
   } catch (error) {
-    if (error.name === "TokenExpiredError" || error.name === "JsonWebTokenError") {
-      return next(new AppError("Refresh token không hợp lệ hoặc đã hết hạn", 401));
+    if (error instanceof RefreshError) {
+      clearRefreshCookie(res);
+      return next(new AppError("Phiên đăng nhập đã hết hạn hoặc không hợp lệ, vui lòng đăng nhập lại", 401));
     }
     next(error);
   }
 };
 
-// Đăng xuất: xóa refresh token đang lưu
+// Đăng xuất thiết bị hiện tại: thu hồi phiên (family) của refresh token trong cookie.
+// Không yêu cầu access token còn hạn, để người dùng luôn đăng xuất được.
 exports.logout = async (req, res, next) => {
   try {
-    const user = await User.findById(req.user._id).select("+refreshToken");
-    if (user) {
-      user.refreshToken = null;
-      user.refreshTokenExpires = null;
-      await user.save();
-    }
+    if (rejectForeignOrigin(req, next)) return;
+    await revokeByToken(readRefreshCookie(req));
+    clearRefreshCookie(res);
     res.status(200).json({ status: "success", message: "Đăng xuất thành công" });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Đăng xuất khỏi mọi thiết bị
+exports.logoutAll = async (req, res, next) => {
+  try {
+    await revokeAllForUser(req.user._id);
+    clearRefreshCookie(res);
+    res.status(200).json({ status: "success", message: "Đã đăng xuất khỏi tất cả thiết bị" });
   } catch (error) {
     next(error);
   }

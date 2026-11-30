@@ -23,10 +23,10 @@ exports.protect = async (req, res, next) => {
       );
     }
     // 2. Giải mã token và lấy thông tin người dùng từ payload}
-    const decoded = jwt.verify(token, config.jwtSecret);
+    const decoded = jwt.verify(token, config.jwtSecret, { algorithms: ["HS256"] });
 
-    // Chỉ chấp nhận access token, từ chối refresh token
-    if (decoded.type === "refresh") {
+    // Chỉ chấp nhận access token
+    if (decoded.type !== "access") {
       return next(new AppError("Token không hợp lệ. Vui lòng sử dụng access token.", 401));
     }
 
@@ -66,8 +66,8 @@ exports.optionalProtect = async (req, res, next) => {
       token = req.headers.authorization.split(" ")[1];
     }
     if (token) {
-      const decoded = jwt.verify(token, config.jwtSecret);
-      if (decoded && decoded.type !== "refresh") {
+      const decoded = jwt.verify(token, config.jwtSecret, { algorithms: ["HS256"] });
+      if (decoded && decoded.type === "access") {
         const currentUser = await User.findById(decoded.id);
         if (currentUser && currentUser.isActive !== false) {
           req.user = currentUser;

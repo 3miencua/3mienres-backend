@@ -1,6 +1,6 @@
 const jwt = require("jsonwebtoken");
 const config = require("../app/config");
-const { signAccessToken, signRefreshToken, signtoken } = require("../app/utils/jwt");
+const { signAccessToken, signtoken } = require("../app/utils/jwt");
 
 describe("JWT Utils Unit Tests", () => {
   test("signAccessToken sinh access token hợp lệ", () => {
@@ -11,12 +11,10 @@ describe("JWT Utils Unit Tests", () => {
     expect(decoded.type).toBe("access");
   });
 
-  test("signRefreshToken sinh refresh token với type = refresh", () => {
-    const token = signRefreshToken("user123");
-    expect(typeof token).toBe("string");
-    const decoded = jwt.verify(token, config.jwtSecret);
-    expect(decoded.id).toBe("user123");
-    expect(decoded.type).toBe("refresh");
+  test("access token có hạn ngắn (15 phút) và ký bằng HS256", () => {
+    const token = signAccessToken("user123");
+    const decoded = jwt.verify(token, config.jwtSecret, { algorithms: ["HS256"] });
+    expect(decoded.exp - decoded.iat).toBe(15 * 60);
   });
 
   test("signtoken tương thích ngược với signAccessToken", () => {

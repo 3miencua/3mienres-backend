@@ -3,32 +3,75 @@ const Reservation = require("../models/reservation.model");
 const DiningSession = require("../models/dining-session.model");
 const TableConnection = require("../models/table-connection.model");
 const Table = require("../models/table.model");
+const RestaurantSetting = require("../models/setting.model");
 
 // 1. Kiểm tra 2 khoảng thời gian có trùng lặp (Overlap) hay không
 exports.isTimeOverlap = (startA, endA, startB, endB) => {
   return new Date(startA) < new Date(endB) && new Date(endA) > new Date(startB);
 };
 
-// 2. Tìm tất cả các tableId đang bị chiếm dụng trong khung giờ [startAt, endAt]
-exports.getOccupiedTableIds = async (startAt, endAt, excludeReservationId = null) => {
-  const occupiedSet = new Set();
-  const startTime = new Date(startAt);
-  const endTime = new Date(endAt);
+const MIN = 60000;
+exports.DEFAULT_TIMING = { cleanupMinutes: 15, overrunGuardMinutes: 15 };
 
-  // A. Kiểm tra các bàn đang có khách ngồi ăn thực tế (DiningSession ACTIVE)
+// Đọc thời gian dọn bàn / đệm ngồi lố từ cấu hình nhà hàng (thiếu thì dùng mặc định)
+async function loadTiming() {
+  try {
+    const s = await RestaurantSetting.findOne().lean();
+    const r = (s && s.reservation) || {};
+    return {
+      cleanupMinutes: Number.isFinite(r.cleanupMinutes) ? r.cleanupMinutes : exports.DEFAULT_TIMING.cleanupMinutes,
+      overrunGuardMinutes: Number.isFinite(r.overrunGuardMinutes) ? r.overrunGuardMinutes : exports.DEFAULT_TIMING.overrunGuardMinutes,
+    };
+  } catch {
+    return { ...exports.DEFAULT_TIMING };
+  }
+}
+
+exports.loadTiming = loadTiming;
+
+// Điều kiện Mongo tìm đơn đặt bàn chồng giờ với [start, end], tính cả thời gian dọn bàn 2 đầu.
+// Dùng chung cho lần kiểm tra trùng cuối cùng trước khi lưu đơn.
+exports.overlapWithCleanup = (start, end, timing = exports.DEFAULT_TIMING) => {
+  const cleanupMs = timing.cleanupMinutes * MIN;
+  return {
+    startAt: { $lt: new Date(new Date(end).getTime() + cleanupMs) },
+    endAt: { $gt: new Date(new Date(start).getTime() - cleanupMs) },
+  };
+};
+
+// Bàn có khách đang ngồi bận tới lúc nào.
+// Khách còn ngồi thì bàn còn bận: dù đã quá expectedEndTime, vẫn coi như ngồi thêm ít nhất
+// overrunGuardMinutes tính từ bây giờ, cộng thời gian dọn bàn. Thiếu expectedEndTime thì bận vô thời hạn.
+exports.sessionBusyUntil = (session, now = new Date(), timing = exports.DEFAULT_TIMING) => {
+  if (!session.expectedEndTime) return new Date(8640000000000000);
+  const expectedEnd = new Date(session.expectedEndTime).getTime();
+  const guardEnd = new Date(now).getTime() + timing.overrunGuardMinutes * MIN;
+  return new Date(Math.max(expectedEnd, guardEnd) + timing.cleanupMinutes * MIN);
+};
+
+// 2. Tìm tất cả các tableId đang bị chiếm dụng trong khung giờ [startAt, endAt]
+// opts: { now, timing } chủ yếu để test; bình thường lấy giờ hiện tại và cấu hình nhà hàng.
+// opts.leadBufferMinutes: đòi thêm khoảng trống trước giờ đến (khách tự chọn bàn cụ thể, xem seating-policy).
+exports.getOccupiedTableIds = async (startAt, endAt, excludeReservationId = null, opts = {}) => {
+  const occupiedSet = new Set();
+  const startTime = new Date(new Date(startAt).getTime() - (opts.leadBufferMinutes || 0) * MIN);
+  const endTime = new Date(endAt);
+  const now = opts.now ? new Date(opts.now) : new Date();
+  const timing = opts.timing || (await loadTiming());
+
+  // A. Bàn đang có khách ngồi thực tế (DiningSession ACTIVE), kể cả khi đã ngồi lố giờ
   const activeSessions = await DiningSession.find({ status: "ACTIVE" });
   for (let session of activeSessions) {
-    // Bàn đang có khách ngồi (ACTIVE): nếu thiếu expectedEndTime thì coi như vẫn đang chiếm (an toàn hơn)
-    if (!session.expectedEndTime || session.expectedEndTime > startTime) {
+    if (exports.sessionBusyUntil(session, now, timing) > startTime) {
       session.tables.forEach((tableId) => occupiedSet.add(tableId.toString()));
     }
   }
 
-  // B. Kiểm tra các bàn đã được giữ trước cho Reservation trong cùng khung giờ
+  // B. Bàn đã được đặt: bận trong [startAt, endAt + thời gian dọn bàn].
+  // Mở rộng 2 đầu khung giờ cần kiểm tra để giữ khoảng dọn bàn trước và sau.
   const query = {
     status: { $in: ["PENDING", "CONFIRMED", "ARRIVED"] },
-    startAt: { $lt: endTime },
-    endAt: { $gt: startTime },
+    ...exports.overlapWithCleanup(startTime, endTime, timing),
   };
   if (excludeReservationId) {
     query._id = { $ne: excludeReservationId };

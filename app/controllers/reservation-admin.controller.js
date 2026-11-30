@@ -134,8 +134,16 @@ exports.confirmDeposit = async (req, res, next) => {
 // 4. Giả lập nộp cọc thành công cho Demo Đồ Án
 exports.demoConfirmDeposit = async (req, res, next) => {
   try {
+    // Chỉ dùng khi demo đồ án: tắt ở production và phải bật DEMO_PAYMENT=true trong .env
+    if (process.env.NODE_ENV === "production" || process.env.DEMO_PAYMENT !== "true") {
+      return next(new AppError("Chức năng giả lập nộp cọc đang tắt", 404));
+    }
     const reservation = await Reservation.findById(req.params.id);
     if (!reservation) return next(new AppError("Không tìm thấy đơn đặt bàn này", 404));
+    const isOwner = reservation.user && String(reservation.user) === String(req.user._id);
+    if (!isOwner && !["staff", "manager", "admin"].includes(req.user.role)) {
+      return next(new AppError("Không tìm thấy đơn đặt bàn này", 404));
+    }
 
     if (["CANCELLED", "COMPLETED"].includes(reservation.status)) {
       return next(new AppError(`Đơn đặt bàn đang ở trạng thái '${reservation.status}', không thể nộp cọc`, 409));
@@ -226,7 +234,8 @@ exports.approveReschedule = async (req, res, next) => {
     const newStartAt = new Date(reservation.rescheduleRequest.requestedStartAt);
     const { getRestaurantPaymentSettings } = require("../utils/reservation-policy");
     const settings = await getRestaurantPaymentSettings();
-    const endTime = new Date(newStartAt.getTime() + settings.durationMinutes * 60000);
+    const sp = require("../utils/seating-policy");
+    const endTime = new Date(newStartAt.getTime() + sp.durationFor(reservation.guestsCount, newStartAt, await sp.loadSeatingPolicy()) * 60000);
 
     const occupiedTableIds = await tableEngine.getOccupiedTableIds(newStartAt, endTime);
     const allTables = await Table.find({ isActive: { $ne: false }, status: { $ne: "MAINTENANCE" } });
@@ -331,7 +340,8 @@ exports.checkTableAvailability = async (req, res, next) => {
 
     const { getRestaurantPaymentSettings } = require("../utils/reservation-policy");
     const settings = await getRestaurantPaymentSettings();
-    const duration = settings.durationMinutes || 120;
+    const sp = require("../utils/seating-policy");
+    const duration = sp.durationFor(guestsCount, startTime, await sp.loadSeatingPolicy()) || settings.durationMinutes;
     const endTime = new Date(startTime.getTime() + duration * 60000);
 
     const occupiedSet = await tableEngine.getOccupiedTableIds(startTime, endTime, excludeReservationId);
@@ -407,7 +417,8 @@ exports.adminRescheduleReservation = async (req, res, next) => {
 
     const { getRestaurantPaymentSettings } = require("../utils/reservation-policy");
     const settings = await getRestaurantPaymentSettings();
-    const duration = settings.durationMinutes || 120;
+    const sp = require("../utils/seating-policy");
+    const duration = sp.durationFor(reservation.guestsCount, newStartAt, await sp.loadSeatingPolicy()) || settings.durationMinutes;
     const newEndAt = new Date(newStartAt.getTime() + duration * 60000);
 
     let assignedTables = [];
@@ -544,7 +555,8 @@ exports.adminCreateReservation = async (req, res, next) => {
 
     const { getRestaurantPaymentSettings } = require("../utils/reservation-policy");
     const settings = await getRestaurantPaymentSettings();
-    const duration = settings.durationMinutes || 120;
+    const sp = require("../utils/seating-policy");
+    const duration = sp.durationFor(guests, startTime, await sp.loadSeatingPolicy()) || settings.durationMinutes;
     const endTime = new Date(startTime.getTime() + duration * 60000);
 
     const occupiedSet = await tableEngine.getOccupiedTableIds(startTime, endTime);

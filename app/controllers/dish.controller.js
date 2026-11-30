@@ -35,7 +35,7 @@ exports.createDish = async (req, res, next) => {
     }
 
     const finalDescription = (description && description.trim()) || `Món ăn đặc sản ${name.trim()} chuẩn vị miền ${validRegion} thơm ngon, đậm đà.`;
-    const finalImage = (image && image.trim()) || "/uploads/dishes/dish-placeholder.jpg";
+    const finalImage = (image && image.trim()) || "" // Rỗng: FE hiện ảnh skeleton;
 
     const newDish = await Dish.create({
       name: name.trim(),

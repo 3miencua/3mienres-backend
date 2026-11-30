@@ -30,6 +30,7 @@ const uploadRouter = require("./app/routes/upload.routes");
 const settingRouter = require("./app/routes/setting.routes");
 const dashboardRouter = require("./app/routes/dashboard.routes");
 const paymentRouter = require("./app/routes/payment.routes");
+const paymentMethodRouter = require("./app/routes/payment-method.routes");
 const userRouter = require("./app/routes/user.routes");
 const voucherRouter = require("./app/routes/voucher.routes");
 const auditRouter = require("./app/routes/audit.routes");
@@ -43,7 +44,7 @@ app.use(helmet());
 // CORS chỉ cho phép frontend đã cấu hình (và localhost khi dev)
 app.use(
   cors({
-    origin: [config.frontendUrl, /^http:\/\/localhost(:\d+)?$/],
+    origin: config.allowedOrigins,
     credentials: true,
   }),
 );
@@ -107,6 +108,7 @@ app.use("/api/uploads", uploadRouter);
 app.use("/api/settings", settingRouter);
 app.use("/api/dashboard", dashboardRouter);
 app.use("/api/payments", paymentRouter);
+app.use("/api/payment-methods", paymentMethodRouter);
 app.use("/api/users", userRouter);
 app.use("/api/vouchers", voucherRouter);
 app.use("/api/audit-logs", auditRouter);

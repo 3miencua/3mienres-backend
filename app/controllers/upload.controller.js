@@ -50,17 +50,7 @@ exports.uploadResponse = (req, res, next) => {
     return next(new AppError("Vui lòng chọn 1 file hình ảnh để tải lên", 400));
   }
 
-  // Tự động sao chép sang frontend/public/uploads/dishes để Vite dev server nhận diện ngay lập tức
-  try {
-    const frontendDir = path.join(__dirname, "../../../frontend/public/uploads/dishes");
-    if (!fs.existsSync(frontendDir)) {
-      fs.mkdirSync(frontendDir, { recursive: true });
-    }
-    fs.copyFileSync(req.file.path, path.join(frontendDir, req.file.filename));
-  } catch (err) {
-    console.warn("Không thể đồng bộ file sang frontend:", err.message);
-  }
-
+  // Ảnh tạm lưu trên server. Khi có module R2 (presigned upload), FE sẽ đẩy thẳng lên R2 và chỉ gửi key về.
   const fileUrl = `/uploads/dishes/${req.file.filename}`;
 
   res.status(200).json({

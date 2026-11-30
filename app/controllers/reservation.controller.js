@@ -7,6 +7,7 @@ const Invoice = require("../models/invoice.model");
 const RestaurantSetting = require("../models/setting.model");
 const AppError = require("../app-error");
 const tableEngine = require("../utils/table-engine");
+const seatingPolicy = require("../utils/seating-policy");
 const { generateVietQRUrl, generateCheckInQRUrl } = require("../utils/vietqr");
 const { generateUniqueCode } = require("../utils/code-generator");
 const { roundMoney } = require("../utils/money");
@@ -54,7 +55,9 @@ exports.createReservation = async (req, res, next) => {
     }
 
     const settings = await getRestaurantPaymentSettings();
-    let durationMinutes = settings.durationMinutes;
+    const seating = await seatingPolicy.loadSeatingPolicy();
+    // Lớp 1 (§9.8): thời lượng theo số khách + khung giờ, thay cho 120 phút cố định
+    let durationMinutes = seatingPolicy.durationFor(guests, startTime, seating);
     if (type === "EVENT" && requestedDuration) {
       const parsedDuration = parseInt(requestedDuration, 10);
       if (!Number.isNaN(parsedDuration) && parsedDuration > 0) {
@@ -63,17 +66,26 @@ exports.createReservation = async (req, res, next) => {
     }
 
     const endTime = new Date(startTime.getTime() + durationMinutes * 60000);
-    const occupiedTableIds = await tableEngine.getOccupiedTableIds(startTime, endTime);
+    const guestPicked = Array.isArray(tableIds) && tableIds.length > 0;
+    // Lớp 2: khách tự chọn bàn cụ thể thì đòi thêm khoảng trống trước giờ đến (khách trước có thể ngồi lố)
+    const occupiedTableIds = await tableEngine.getOccupiedTableIds(startTime, endTime, null, {
+      leadBufferMinutes: guestPicked ? seating.guestPickBufferMinutes : 0,
+    });
     const allTables = await Table.find({ isActive: { $ne: false }, status: { $ne: "MAINTENANCE" } });
-    const availableTables = allTables.filter((table) => !occupiedTableIds.has(table._id.toString()));
+    const freeTables = allTables.filter((table) => !occupiedTableIds.has(table._id.toString()));
+    // Lớp 2: giờ cao điểm mỗi khu giữ lại bàn dự phòng, không bán online
+    const { bookable: availableTables, held: heldTables } = seatingPolicy.holdSpareTables(freeTables, allTables, startTime, seating);
 
     let assignedTables = [];
     let isCombined = false;
 
-    if (Array.isArray(tableIds) && tableIds.length > 0) {
+    if (guestPicked) {
       let totalCapacity = 0;
       for (const tid of tableIds) {
         const table = availableTables.find((t) => t._id.toString() === tid.toString());
+        if (!table && heldTables.some((t) => t._id.toString() === tid.toString())) {
+          return next(new AppError("Bàn này được giữ dự phòng giờ cao điểm. Bạn chọn bàn khác hoặc để nhà hàng xếp bàn giúp nhé.", 409));
+        }
         if (!table) return next(new AppError("Một số bàn đã chọn không khả dụng trong khung giờ này", 409));
         totalCapacity += table.capacity;
         assignedTables.push(table._id);
@@ -174,8 +186,7 @@ exports.createReservation = async (req, res, next) => {
     const conflictReservation = await Reservation.findOne({
       status: { $in: ["PENDING", "CONFIRMED", "ARRIVED"] },
       tables: { $in: assignedTables },
-      startAt: { $lt: endTime },
-      endAt: { $gt: startTime },
+      ...tableEngine.overlapWithCleanup(startTime, endTime, await tableEngine.loadTiming()),
     });
 
     if (conflictReservation) {
@@ -194,6 +205,7 @@ exports.createReservation = async (req, res, next) => {
       type: type || "NORMAL",
       status: "CONFIRMED",
       tables: assignedTables,
+      tableAssignment: guestPicked ? "GUEST_PICKED" : "AUTO",
       isCombined,
       preOrderDishes: formattedDishes,
       depositAmount,
@@ -215,6 +227,12 @@ exports.createReservation = async (req, res, next) => {
         ? `Đặt bàn thành công. Hệ thống đã ghép cụm bàn cho đoàn ${guests} người.`
         : "Đặt bàn thành công. Nhà hàng đã giữ chỗ cho bạn.",
       isCombinedTable: isCombined,
+      // Báo khách: giữ bàn tới mấy giờ và được ngồi bao lâu
+      seating: {
+        durationMinutes,
+        holdUntil: new Date(startTime.getTime() + (settings.gracePeriodMinutes || 15) * 60000),
+        tableAssignment: guestPicked ? "GUEST_PICKED" : "AUTO",
+      },
       checkInQrUrl,
       deposit: {
         amount: depositAmount,
@@ -464,8 +482,10 @@ exports.rescheduleReservation = async (req, res, next) => {
 
     // NẾU LÀ NHÂN VIÊN/QUẢN LÝ: Dời lịch trực tiếp ngay lập tức
     const settings = await getRestaurantPaymentSettings();
-    const endTime = new Date(startTime.getTime() + settings.durationMinutes * 60000);
-    const occupiedTableIds = await tableEngine.getOccupiedTableIds(startTime, endTime);
+    const endTime = new Date(
+      startTime.getTime() + seatingPolicy.durationFor(reservation.guestsCount, startTime, await seatingPolicy.loadSeatingPolicy()) * 60000
+    );
+    const occupiedTableIds = await tableEngine.getOccupiedTableIds(startTime, endTime, reservation._id);
     const allTables = await Table.find({ isActive: { $ne: false }, status: { $ne: "MAINTENANCE" } });
     const availableTables = allTables.filter((t) => !occupiedTableIds.has(t._id.toString()));
 
@@ -491,8 +511,7 @@ exports.rescheduleReservation = async (req, res, next) => {
       _id: { $ne: reservation._id },
       status: { $in: ["PENDING", "CONFIRMED", "ARRIVED"] },
       tables: { $in: assignedTables },
-      startAt: { $lt: endTime },
-      endAt: { $gt: startTime },
+      ...tableEngine.overlapWithCleanup(startTime, endTime, await tableEngine.loadTiming()),
     });
 
     if (conflictReservation) {

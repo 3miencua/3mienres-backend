@@ -19,6 +19,12 @@ router.post("/walk-in", diningSessionController.createWalkInSession);
 // Lấy danh sách các bàn đang ăn (Active Sessions)
 router.get("/active", diningSessionController.getActiveSessions);
 
+// Bàn sắp hết giờ / ngồi lố, kèm đơn kế tiếp bị ảnh hưởng và bàn thay thế (§9.8 lớp 3)
+router.get("/overrun-alerts", diningSessionController.getOverrunAlerts);
+
+// Gia hạn giờ ngồi, có kiểm tra xung đột với đơn kế tiếp
+router.patch("/:id/extend", diningSessionController.extendSession);
+
 // Đổi bàn / Ghép thêm bàn khi đang ăn
 router.patch("/:id/change-tables", diningSessionController.changeTables);
 

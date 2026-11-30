@@ -13,6 +13,7 @@ const { roundMoney, toNonNegative, toPercent } = require("../utils/money");
 const { emitEvent } = require("../socket");
 const config = require("../config");
 const vnpay = require("../utils/vnpay");
+const { buildPaymentRef } = require("../utils/payment-ref");
 const { logAction } = require("../utils/audit");
 const { getPagination, buildPaginationMeta } = require("../utils/pagination");
 
@@ -190,10 +191,10 @@ exports.createInvoice = async (req, res, next) => {
     if (paymentMethod === "VNPAY") {
       const paymentUrl = vnpay.createPaymentUrl(config.vnpay, {
         amount: finalAmount,
-        txnRef: `${invoiceCode}-${Date.now()}`,
+        txnRef: buildPaymentRef("invoice", newInvoice._id),
         orderInfo: `THANH TOAN ${invoiceCode}`,
         orderType: "billpayment",
-        returnUrl: `${config.vnpay.returnUrl}?target=invoice&invoiceId=${newInvoice._id}`,
+        returnUrl: config.vnpay.returnUrl,
       });
 
       emitEvent("invoices:changed");
@@ -212,10 +213,10 @@ exports.createInvoice = async (req, res, next) => {
       try {
         paymentUrl = await momo.createPaymentUrl(config.momo, {
           amount: finalAmount,
-          orderId: `${invoiceCode}-${Date.now()}`,
+          orderId: buildPaymentRef("invoice", newInvoice._id),
           orderInfo: `THANH TOAN HOA DON ${invoiceCode}`,
-          redirectUrl: `${config.vnpay.returnUrl}?target=invoice&invoiceId=${newInvoice._id}`,
-          ipnUrl: `${config.backendUrl || 'http://localhost:3000'}/api/payments/momo/ipn`,
+          redirectUrl: config.momo.redirectUrl,
+          ipnUrl: config.momo.ipnUrl,
         });
       } catch (err) {
         // Mock fallback MoMo QR cho môi trường dev test

@@ -23,8 +23,27 @@ const settingSchema = new mongoose.Schema(
     reservation: {
       defaultDurationMinutes: { type: Number, default: 120 },
       gracePeriodMinutes: { type: Number, default: 15 },
+      cleanupMinutes: { type: Number, default: 15, min: 0 }, // Thời gian dọn bàn giữa 2 lượt khách
+      overrunGuardMinutes: { type: Number, default: 15, min: 0 }, // Khách ngồi lố: coi bàn còn bận thêm ít nhất bấy nhiêu phút tính từ bây giờ
       maxAdvanceDays: { type: Number, default: 30 },
       defaultDepositAmount: { type: Number, default: 100000 }, // Tiền cọc mặc định 100k
+      // Chính sách chống khách ngồi lố (utils/seating-policy.js). Thiếu trường nào thì dùng mặc định trong code.
+      seating: {
+        durationRules: [{ _id: false, maxGuests: Number, minutes: Number }], // VD: [{2,90},{4,105},{8,120}]
+        largePartyMinutes: Number,
+        peakStartHour: Number,
+        peakEndHour: Number,
+        busyNightDays: [Number],
+        busyNightExtraMinutes: Number,
+        guestPickBufferMinutes: Number,
+        sparePerAreaAtPeak: Number,
+        spareCapacity: Number,
+        minAreaTablesForSpare: Number,
+        overrunWarnMinutes: Number,
+        lookaheadMinutes: Number,
+        extendStepMinutes: Number,
+        maxExtendMinutes: Number,
+      },
     },
     // Chính sách hoàn cọc khi khách hủy
     refund: {
