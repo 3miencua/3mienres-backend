@@ -9,14 +9,13 @@ const voucherService = require("./voucher.service");
 const auditService = require("./audit.service");
 const assignment = require("./table-assignment");
 const seatingPolicy = require("./seating-policy");
-const { getRestaurantPaymentSettings, calculateRefundAmount } = require("./reservation-policy");
 const { generateVietQRUrl, generateCheckInQRUrl } = require("../integrations/vietqr/vietqr");
 const notifier = require("../integrations/email/notifier");
 const AppError = require("../errors/app-error");
 const { emitEvent } = require("../realtime/socket");
 const { generateUniqueCode } = require("../utils/code-generator");
 const { roundMoney } = require("../utils/money");
-
+const { getRestaurantPaymentSettings, calculateRefundAmount, calcDeposit} = require("./reservation-policy");
 const STAFF_ROLES = ["staff", "manager", "admin"];
 const MIN = 60000;
 
@@ -113,9 +112,10 @@ exports.create = async (user, input) => {
 
   // Cọc theo đơn: 50% món đặt trước + cọc mặc định; không đặt món mà từ 4 khách thì cọc mặc định
   const preOrder = await pricePreOrder(input.preOrderDishes);
-  let depositAmount = 0;
-  if (preOrder.total > 0) depositAmount = roundMoney(preOrder.total * 0.5) + settings.defaultDeposit;
-  else if (guests >= 4) depositAmount = settings.defaultDeposit;
+  let depositAmount = calcDeposit({paymentMode: input.paymentMode,
+    preOrderTotal: preOrder.total,
+    defaultDeposit: settings.defaultDeposit,
+  });
 
   await assignment.assertNoConflict(tables, startAt, endAt);
 
@@ -186,6 +186,12 @@ exports.track = async (code, phone) => {
   }
 
   const settings = await getRestaurantPaymentSettings();
+  const preOrder = await pricePreOrder(input.preOrderDishes);
+let depositAmount = calcDeposit({
+  paymentMode: input.paymentMode,
+  preOrderTotal: preOrder.total,
+  defaultDeposit: settings.defaultDeposit,
+});
   return {
     reservation,
     checkInQrUrl: generateCheckInQRUrl(reservation.reservationCode),
