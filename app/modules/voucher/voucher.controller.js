@@ -1,0 +1,12 @@
+const voucherService = require("./voucher.service");
+const { ok, created, paginated } = require("../../core/http/response");
+
+exports.create = async (req, res) =>
+  created(res, await voucherService.create(req.body), { message: "Tạo voucher thành công" });
+
+exports.list = async (req, res) => {
+  const { items, ...page } = await voucherService.list(req.query);
+  return paginated(res, items, page);
+};
+
+exports.check = async (req, res) => ok(res, await voucherService.check(req.body));
