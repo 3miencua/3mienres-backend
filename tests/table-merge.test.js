@@ -1,13 +1,13 @@
-jest.mock("../app/models/table-connection.model", () => ({
+jest.mock("../app/modules/table/table-connection.model", () => ({
   find: jest.fn(),
 }));
-jest.mock("../app/models/table.model", () => ({
+jest.mock("../app/modules/table/table.model", () => ({
   find: jest.fn().mockResolvedValue([]),
 }));
 
-const TableConnection = require("../app/models/table-connection.model");
-const Table = require("../app/models/table.model");
-const tableEngine = require("../app/utils/table-engine");
+const TableConnection = require("../app/modules/table/table-connection.model");
+const Table = require("../app/modules/table/table.model");
+const tableEngine = require("../app/modules/table/table-engine");
 
 const mockTables = [
   { _id: "t1", tableNumber: "B01", capacity: 4 },

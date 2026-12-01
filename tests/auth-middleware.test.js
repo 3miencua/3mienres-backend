@@ -1,4 +1,4 @@
-const { restrictTo, protect } = require("../app/utils/auth");
+const { restrictTo, protect } = require("../app/core/middlewares/auth");
 const jwt = require("jsonwebtoken");
 const config = require("../app/config");
 

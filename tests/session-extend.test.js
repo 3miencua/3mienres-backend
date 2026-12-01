@@ -1,15 +1,15 @@
-jest.mock("../app/models/dining-session.model", () => ({ findById: jest.fn(), find: jest.fn() }));
-jest.mock("../app/models/reservation.model", () => ({ find: jest.fn() }));
-jest.mock("../app/models/table.model", () => ({ find: jest.fn() }));
-jest.mock("../app/models/setting.model", () => ({ findOne: jest.fn() }));
-jest.mock("../app/socket", () => ({ emitEvent: jest.fn() }));
-jest.mock("../app/utils/audit", () => ({ logAction: jest.fn() }));
+jest.mock("../app/modules/dining-session/dining-session.model", () => ({ findById: jest.fn(), find: jest.fn() }));
+jest.mock("../app/modules/reservation/reservation.model", () => ({ find: jest.fn() }));
+jest.mock("../app/modules/table/table.model", () => ({ find: jest.fn() }));
+jest.mock("../app/modules/setting/setting.model", () => ({ findOne: jest.fn() }));
+jest.mock("../app/core/realtime/socket", () => ({ emitEvent: jest.fn() }));
+jest.mock("../app/modules/audit/audit.service", () => ({ log: jest.fn() }));
 
-const DiningSession = require("../app/models/dining-session.model");
-const Reservation = require("../app/models/reservation.model");
-const Table = require("../app/models/table.model");
-const RestaurantSetting = require("../app/models/setting.model");
-const ctrl = require("../app/controllers/dining-session.controller");
+const DiningSession = require("../app/modules/dining-session/dining-session.model");
+const Reservation = require("../app/modules/reservation/reservation.model");
+const Table = require("../app/modules/table/table.model");
+const RestaurantSetting = require("../app/modules/setting/setting.model");
+const service = require("../app/modules/dining-session/dining-session.service");
 
 // Chuỗi query giả: .sort().select() hoặc .select() rồi await
 const chain = (value) => {
@@ -17,12 +17,7 @@ const chain = (value) => {
   return q;
 };
 
-const mockRes = () => {
-  const res = {};
-  res.status = jest.fn(() => res);
-  res.json = jest.fn(() => res);
-  return res;
-};
+const actor = { _id: "u1", role: "staff" };
 
 describe("PATCH /dining-sessions/:id/extend", () => {
   let session;
@@ -43,11 +38,8 @@ describe("PATCH /dining-sessions/:id/extend", () => {
   test("không vướng đơn nào: gia hạn thêm 30 phút", async () => {
     Reservation.find.mockReturnValue(chain([]));
     const before = session.expectedEndTime.getTime();
-    const res = mockRes();
-    const next = jest.fn();
-    await ctrl.extendSession({ params: { id: "s1" }, body: { minutes: 30 } }, res, next);
-    expect(next).not.toHaveBeenCalled();
-    expect(res.status).toHaveBeenCalledWith(200);
+    const result = await service.extend(actor, "s1", 30);
+    expect(result.minutes).toBe(30);
     expect(session.expectedEndTime.getTime()).toBe(before + 30 * 60000);
     expect(session.save).toHaveBeenCalled();
   });
@@ -71,25 +63,20 @@ describe("PATCH /dining-sessions/:id/extend", () => {
       ])
     );
     const before = session.expectedEndTime;
-    const res = mockRes();
-    await ctrl.extendSession({ params: { id: "s1" }, body: { minutes: 30 } }, res, jest.fn());
-    expect(res.status).toHaveBeenCalledWith(409);
-    const body = res.json.mock.calls[0][0];
-    expect(body.data.conflicts[0].alternatives.map((t) => t.tableNumber)).toEqual(["B6", "G1"]);
+    const err = await service.extend(actor, "s1", 30).catch((e) => e);
+    expect(err.statusCode).toBe(409);
+    expect(err.code).toBe("SESSION_CONFLICT");
+    expect(err.details.conflicts[0].alternatives.map((t) => t.tableNumber)).toEqual(["B6", "G1"]);
     expect(session.expectedEndTime).toBe(before);
     expect(session.save).not.toHaveBeenCalled();
   });
 
   test("số phút không hợp lệ bị từ chối", async () => {
-    const next = jest.fn();
-    await ctrl.extendSession({ params: { id: "s1" }, body: { minutes: 999 } }, mockRes(), next);
-    expect(next.mock.calls[0][0].statusCode).toBe(400);
+    await expect(service.extend(actor, "s1", 999)).rejects.toMatchObject({ statusCode: 400 });
   });
 
   test("phiên đã kết thúc thì không gia hạn", async () => {
     session.status = "COMPLETED";
-    const next = jest.fn();
-    await ctrl.extendSession({ params: { id: "s1" }, body: {} }, mockRes(), next);
-    expect(next.mock.calls[0][0].statusCode).toBe(409);
+    await expect(service.extend(actor, "s1", undefined)).rejects.toMatchObject({ statusCode: 409 });
   });
 });

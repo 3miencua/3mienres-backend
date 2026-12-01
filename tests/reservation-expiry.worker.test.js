@@ -1,24 +1,24 @@
-jest.mock("../app/models/reservation.model", () => ({
+jest.mock("../app/modules/reservation/reservation.model", () => ({
   find: jest.fn(),
 }));
-jest.mock("../app/models/setting.model", () => ({
+jest.mock("../app/modules/setting/setting.model", () => ({
   findOne: jest.fn(),
 }));
-jest.mock("../app/socket", () => ({
+jest.mock("../app/core/realtime/socket", () => ({
   emitEvent: jest.fn(),
 }));
-jest.mock("../app/utils/notifier", () => ({
+jest.mock("../app/integrations/email/notifier", () => ({
   notifyReservationNoShow: jest.fn(),
 }));
-jest.mock("../app/utils/audit", () => ({
-  logAction: jest.fn(),
+jest.mock("../app/modules/audit/audit.service", () => ({
+  log: jest.fn(),
 }));
 
-const Reservation = require("../app/models/reservation.model");
-const RestaurantSetting = require("../app/models/setting.model");
-const { emitEvent } = require("../app/socket");
-const notifier = require("../app/utils/notifier");
-const { scanAndExpireNoShowReservations } = require("../app/jobs/reservation-cron");
+const Reservation = require("../app/modules/reservation/reservation.model");
+const RestaurantSetting = require("../app/modules/setting/setting.model");
+const { emitEvent } = require("../app/core/realtime/socket");
+const notifier = require("../app/integrations/email/notifier");
+const { run: scanAndExpireNoShowReservations } = require("../app/workers/reservation-expiry.worker");
 
 describe("Reservation Cron - scanAndExpireNoShowReservations", () => {
   beforeEach(() => {

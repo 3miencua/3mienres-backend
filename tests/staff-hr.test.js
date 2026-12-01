@@ -1,4 +1,4 @@
-const User = require("../app/models/user.model");
+const User = require("../app/modules/user/user.model");
 
 describe("Staff HR & User Management Unit Tests", () => {
   test("User model hỗ trợ các trường HR: department, shift, salary, employeeCode", () => {

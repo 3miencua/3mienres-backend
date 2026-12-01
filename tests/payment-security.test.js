@@ -2,17 +2,17 @@
 // mã tham chiếu đã ký, xác thực chữ ký bỏ qua tham số lạ, đối chiếu số tiền và chống xử lý trùng.
 const crypto = require("crypto");
 
-jest.mock("../app/socket", () => ({ emitEvent: jest.fn() }));
-jest.mock("../app/controllers/invoice.controller", () => ({ finalizeInvoiceSession: jest.fn() }));
+jest.mock("../app/core/realtime/socket", () => ({ emitEvent: jest.fn() }));
+jest.mock("../app/modules/invoice/invoice.service", () => ({ finalizeSession: jest.fn() }));
 
-const Reservation = require("../app/models/reservation.model");
-const Invoice = require("../app/models/invoice.model");
-const DiningSession = require("../app/models/dining-session.model");
-const vnpay = require("../app/utils/vnpay");
-const momo = require("../app/utils/momo");
-const { buildPaymentRef, parsePaymentRef } = require("../app/utils/payment-ref");
-const { _applyPayment: applyPayment } = require("../app/controllers/payment.controller");
-const { finalizeInvoiceSession } = require("../app/controllers/invoice.controller");
+const Reservation = require("../app/modules/reservation/reservation.model");
+const Invoice = require("../app/modules/invoice/invoice.model");
+const DiningSession = require("../app/modules/dining-session/dining-session.model");
+const vnpay = require("../app/integrations/vnpay/vnpay");
+const momo = require("../app/integrations/momo/momo");
+const { buildPaymentRef, parsePaymentRef } = require("../app/modules/payment/payment-ref");
+const { applyByRef: applyPayment } = require("../app/modules/payment/payment-settlement.service");
+const { finalizeSession: finalizeInvoiceSession } = require("../app/modules/invoice/invoice.service");
 
 const ID = "64b7f0c2a1b2c3d4e5f60718";
 

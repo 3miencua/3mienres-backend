@@ -1,11 +1,11 @@
-jest.mock("../app/models/reservation.model", () => ({ find: jest.fn() }));
-jest.mock("../app/models/dining-session.model", () => ({ find: jest.fn() }));
-jest.mock("../app/models/setting.model", () => ({ findOne: jest.fn() }));
+jest.mock("../app/modules/reservation/reservation.model", () => ({ find: jest.fn() }));
+jest.mock("../app/modules/dining-session/dining-session.model", () => ({ find: jest.fn() }));
+jest.mock("../app/modules/setting/setting.model", () => ({ findOne: jest.fn() }));
 
-const Reservation = require("../app/models/reservation.model");
-const DiningSession = require("../app/models/dining-session.model");
-const RestaurantSetting = require("../app/models/setting.model");
-const engine = require("../app/utils/table-engine");
+const Reservation = require("../app/modules/reservation/reservation.model");
+const DiningSession = require("../app/modules/dining-session/dining-session.model");
+const RestaurantSetting = require("../app/modules/setting/setting.model");
+const engine = require("../app/modules/table/table-engine");
 
 const T = (hhmm) => new Date(`2026-12-05T${hhmm}:00+07:00`);
 const timing = { cleanupMinutes: 15, overrunGuardMinutes: 15 };

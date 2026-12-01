@@ -1,4 +1,4 @@
-const { buildSignature, verifySignature } = require("../app/utils/momo");
+const { buildSignature, verifySignature } = require("../app/integrations/momo/momo");
 
 describe("momo utils", () => {
   const secretKey = "TESTSECRET";

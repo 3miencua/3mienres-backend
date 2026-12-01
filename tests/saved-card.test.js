@@ -1,17 +1,18 @@
 // Kiểm thử chọn phương thức trả cọc và thẻ đã lưu (VNPay Token):
 // đúng mã ngân hàng, chỉ chủ thẻ dùng được thẻ, lưu thẻ đúng tài khoản, xóa thẻ không để lại token.
-jest.mock("../app/socket", () => ({ emitEvent: jest.fn() }));
-jest.mock("../app/controllers/invoice.controller", () => ({ finalizeInvoiceSession: jest.fn() }));
-jest.mock("../app/utils/notifier", () => ({ notifyDepositConfirmed: jest.fn() }));
+jest.mock("../app/core/realtime/socket", () => ({ emitEvent: jest.fn() }));
+jest.mock("../app/modules/invoice/invoice.service", () => ({ finalizeSession: jest.fn() }));
+jest.mock("../app/integrations/email/notifier", () => ({ notifyDepositConfirmed: jest.fn() }));
 
 const config = require("../app/config");
-const Reservation = require("../app/models/reservation.model");
-const Payment = require("../app/models/payment.model");
-const SavedCard = require("../app/models/saved-card.model");
-const vnpay = require("../app/utils/vnpay");
-const vnpayToken = require("../app/utils/vnpay-token");
-const ctrl = require("../app/controllers/payment.controller");
-const cardCtrl = require("../app/controllers/payment-method.controller");
+const Reservation = require("../app/modules/reservation/reservation.model");
+const Payment = require("../app/modules/payment/payment.model");
+const SavedCard = require("../app/modules/payment/saved-card.model");
+const vnpay = require("../app/integrations/vnpay/vnpay");
+const vnpayToken = require("../app/integrations/vnpay/vnpay-token");
+const ctrl = require("../app/modules/payment/payment.controller");
+const webhook = require("../app/webhooks/payment-gateway.webhook");
+const cardService = require("../app/modules/payment/saved-card.service");
 
 const RES_ID = "64b7f0c2a1b2c3d4e5f60718";
 const USER_ID = "64b7f0c2a1b2c3d4e5f60799";
@@ -86,9 +87,9 @@ function noExistingPayment() {
 
 async function create(req) {
   const res = mockRes();
-  const next = jest.fn();
-  await ctrl.createPayment(req, res, next);
-  return { res, next, err: next.mock.calls[0] && next.mock.calls[0][0] };
+  let err;
+  await ctrl.create(req, res).catch((e) => (err = e));
+  return { res, err };
 }
 
 describe("createPayment: chọn phương thức", () => {
@@ -217,7 +218,7 @@ describe("Kết quả Token từ VNPay", () => {
 
   async function ipn(query) {
     const res = mockRes();
-    await ctrl.vnpayTokenIpn({ query }, res);
+    await webhook.vnpayTokenIpn({ query }, res);
     return res.json.mock.calls[0][0];
   }
 
@@ -281,15 +282,13 @@ describe("vnpay-token", () => {
 describe("Quản lý thẻ đã lưu", () => {
   test("thêm thẻ khi chưa bật Token → 503", async () => {
     config.vnpay.tokenEnabled = false;
-    const next = jest.fn();
-    await cardCtrl.startAddCard(mockReq({ body: { cardType: "DOMESTIC" } }), mockRes(), next);
-    expect(next.mock.calls[0][0].statusCode).toBe(503);
+    await expect(cardService.startAdd({ _id: USER_ID }, "DOMESTIC", "127.0.0.1")).rejects.toMatchObject({ statusCode: 503 });
   });
 
   test("callback lưu thẻ sai chữ ký → về hồ sơ báo invalid, không lưu", async () => {
     const upsert = jest.spyOn(SavedCard, "upsertFromGateway");
     const res = mockRes();
-    await cardCtrl.addCardCallback(mockReq({ query: { vnp_app_user_id: USER_ID, vnp_token: "t", vnp_secure_hash: "x" } }), res);
+    await webhook.vnpayCardReturn(mockReq({ query: { vnp_app_user_id: USER_ID, vnp_token: "t", vnp_secure_hash: "x" } }), res);
     expect(upsert).not.toHaveBeenCalled();
     expect(res.redirect.mock.calls[0][0]).toContain("card=invalid");
   });
@@ -298,7 +297,7 @@ describe("Quản lý thẻ đã lưu", () => {
     jest.spyOn(vnpayToken, "verify").mockReturnValue(true);
     const upsert = jest.spyOn(SavedCard, "upsertFromGateway").mockResolvedValue({});
     const res = mockRes();
-    await cardCtrl.addCardCallback(
+    await webhook.vnpayCardReturn(
       mockReq({ query: { vnp_app_user_id: USER_ID, vnp_response_code: "00", vnp_token: "t", vnp_card_number: "970419xxxxxx9876" } }),
       res,
     );
@@ -316,10 +315,7 @@ describe("Quản lý thẻ đã lưu", () => {
     find.mockReturnValueOnce({ sort: () => Promise.resolve(other) });
     const removeToken = jest.spyOn(vnpayToken, "removeToken").mockResolvedValue({ skipped: true });
 
-    const res = mockRes();
-    const next = jest.fn();
-    await cardCtrl.remove(mockReq({ params: { id: CARD_ID } }), res, next);
-    expect(next).not.toHaveBeenCalled();
+    await cardService.remove({ _id: USER_ID }, CARD_ID, "127.0.0.1");
     expect(doc.status).toBe("REMOVED");
     expect(doc.token).not.toBe("tok_secret");
     expect(doc.isDefault).toBe(false);
@@ -329,8 +325,6 @@ describe("Quản lý thẻ đã lưu", () => {
 
   test("xóa thẻ của người khác → 404", async () => {
     jest.spyOn(SavedCard, "findOne").mockReturnValue({ select: () => Promise.resolve(null) });
-    const next = jest.fn();
-    await cardCtrl.remove(mockReq({ params: { id: CARD_ID } }), mockRes(), next);
-    expect(next.mock.calls[0][0].statusCode).toBe(404);
+    await expect(cardService.remove({ _id: USER_ID }, CARD_ID, "127.0.0.1")).rejects.toMatchObject({ statusCode: 404 });
   });
 });

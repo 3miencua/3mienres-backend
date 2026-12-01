@@ -1,14 +1,15 @@
 // Kiểm thử chống trả trùng của luồng thanh toán online:
 // Idempotency-Key khi tạo link, quyền sở hữu đơn, và ghi nhận callback/IPN chỉ 1 lần.
-jest.mock("../app/socket", () => ({ emitEvent: jest.fn() }));
-jest.mock("../app/controllers/invoice.controller", () => ({ finalizeInvoiceSession: jest.fn() }));
-jest.mock("../app/utils/notifier", () => ({ notifyDepositConfirmed: jest.fn() }));
+jest.mock("../app/core/realtime/socket", () => ({ emitEvent: jest.fn() }));
+jest.mock("../app/modules/invoice/invoice.service", () => ({ finalizeSession: jest.fn() }));
+jest.mock("../app/integrations/email/notifier", () => ({ notifyDepositConfirmed: jest.fn() }));
 
-const Reservation = require("../app/models/reservation.model");
-const Payment = require("../app/models/payment.model");
-const vnpay = require("../app/utils/vnpay");
-const momo = require("../app/utils/momo");
-const ctrl = require("../app/controllers/payment.controller");
+const Reservation = require("../app/modules/reservation/reservation.model");
+const Payment = require("../app/modules/payment/payment.model");
+const vnpay = require("../app/integrations/vnpay/vnpay");
+const momo = require("../app/integrations/momo/momo");
+const ctrl = require("../app/modules/payment/payment.controller");
+const settlement = require("../app/modules/payment/payment-settlement.service");
 
 const RES_ID = "64b7f0c2a1b2c3d4e5f60718";
 const USER_ID = "64b7f0c2a1b2c3d4e5f60799";
@@ -64,9 +65,9 @@ function paymentDoc(over = {}) {
 
 async function run(req) {
   const res = mockRes();
-  const next = jest.fn();
-  await ctrl.createPayment(req, res, next);
-  return { res, next, err: next.mock.calls[0] && next.mock.calls[0][0] };
+  let err;
+  await ctrl.create(req, res).catch((e) => (err = e));
+  return { res, err };
 }
 
 // Payment.findOne trả "replay" ở lần gọi đầu (tra theo khóa), "live" ở lần thứ 2 (tra link còn hạn)
@@ -97,7 +98,7 @@ describe("createPayment: Idempotency-Key", () => {
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ idempotencyKey: KEY, amount: 200000, provider: "VNPAY" }));
     expect(gateway).toHaveBeenCalledTimes(1);
     expect(res.status).toHaveBeenCalledWith(201);
-    expect(res.json.mock.calls[0][0].payment.payUrl).toBe("https://sandbox/pay?ok");
+    expect(res.json.mock.calls[0][0].data.pay_url).toBe("https://sandbox/pay?ok");
   });
 
   test("gửi lại cùng khóa → trả đúng Payment cũ, không tạo mới, không gọi cổng", async () => {
@@ -111,7 +112,7 @@ describe("createPayment: Idempotency-Key", () => {
     expect(gateway).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.headers["Idempotent-Replayed"]).toBe("true");
-    expect(res.json.mock.calls[0][0].payment.id).toBe(PAY_ID);
+    expect(res.json.mock.calls[0][0].data.id).toBe(PAY_ID);
   });
 
   test("gửi lại cùng khóa sau khi đơn đã cọc → vẫn trả kết quả cũ (PAID), không báo lỗi", async () => {
@@ -119,8 +120,8 @@ describe("createPayment: Idempotency-Key", () => {
     mockFindOne(paymentDoc({ status: "PAID", paidAt: new Date() }));
     const { res, err } = await run(mockReq({ body: { provider: "VNPAY", reservationId: RES_ID } }));
     expect(err).toBeUndefined();
-    expect(res.json.mock.calls[0][0].payment.status).toBe("PAID");
-    expect(res.json.mock.calls[0][0].payment.payUrl).toBeNull();
+    expect(res.json.mock.calls[0][0].data.status).toBe("PAID");
+    expect(res.json.mock.calls[0][0].data.pay_url).toBeNull();
   });
 
   test("dùng lại khóa cho cổng khác → 422", async () => {
@@ -138,7 +139,7 @@ describe("createPayment: Idempotency-Key", () => {
     const { res } = await run(mockReq({ key: "another-key-1234567890", body: { provider: "VNPAY", reservationId: RES_ID } }));
     expect(create).not.toHaveBeenCalled();
     expect(gateway).not.toHaveBeenCalled();
-    expect(res.json.mock.calls[0][0].payment.id).toBe(PAY_ID);
+    expect(res.json.mock.calls[0][0].data.id).toBe(PAY_ID);
   });
 
   test("2 request cùng khóa chạy song song: request thua bắt E11000 và trả bản ghi của request thắng", async () => {
@@ -150,7 +151,7 @@ describe("createPayment: Idempotency-Key", () => {
     const { res, err } = await run(mockReq({ body: { provider: "VNPAY", reservationId: RES_ID } }));
     expect(err).toBeUndefined();
     expect(gateway).not.toHaveBeenCalled();
-    expect(res.json.mock.calls[0][0].payment.id).toBe(PAY_ID);
+    expect(res.json.mock.calls[0][0].data.id).toBe(PAY_ID);
   });
 
   test("cổng lỗi khi tạo link → Payment chuyển FAILED, trả 502", async () => {
@@ -212,7 +213,7 @@ describe("handleGatewayResult: ghi nhận đúng 1 lần", () => {
       .mockResolvedValueOnce(reservation({ depositStatus: "PAID" }))
       .mockResolvedValueOnce(reservation({ depositStatus: "PAID", status: "CONFIRMED" }));
 
-    const result = await ctrl._handleGatewayResult(base);
+    const result = await settlement.handleGatewayResult(base);
     expect(result.status).toBe("ok");
     expect(claim.mock.calls[0][0]).toEqual({ _id: PAY_ID, status: { $ne: "PAID" } });
     expect(claim.mock.calls[0][1]).toEqual(expect.objectContaining({ status: "PAID", gatewayTxnId: "14012345" }));
@@ -223,7 +224,7 @@ describe("handleGatewayResult: ghi nhận đúng 1 lần", () => {
   test("IPN đến sau return URL → already, không đụng đơn", async () => {
     jest.spyOn(Payment, "findOne").mockResolvedValue(paymentDoc({ status: "PAID" }));
     const upd = jest.spyOn(Reservation, "findOneAndUpdate");
-    expect((await ctrl._handleGatewayResult(base)).status).toBe("already");
+    expect((await settlement.handleGatewayResult(base)).status).toBe("already");
     expect(upd).not.toHaveBeenCalled();
   });
 
@@ -231,7 +232,7 @@ describe("handleGatewayResult: ghi nhận đúng 1 lần", () => {
     jest.spyOn(Payment, "findOne").mockResolvedValue(paymentDoc());
     jest.spyOn(Payment, "findOneAndUpdate").mockResolvedValue(null);
     const upd = jest.spyOn(Reservation, "findOneAndUpdate");
-    expect((await ctrl._handleGatewayResult(base)).status).toBe("already");
+    expect((await settlement.handleGatewayResult(base)).status).toBe("already");
     expect(upd).not.toHaveBeenCalled();
   });
 
@@ -242,7 +243,7 @@ describe("handleGatewayResult: ghi nhận đúng 1 lần", () => {
     jest.spyOn(Reservation, "findOneAndUpdate").mockResolvedValue(null);
     jest.spyOn(Reservation, "findById").mockResolvedValue(reservation({ depositStatus: "PAID" }));
 
-    const result = await ctrl._handleGatewayResult({ ...base, provider: "MOMO" });
+    const result = await settlement.handleGatewayResult({ ...base, provider: "MOMO" });
     expect(result.refundRequired).toBe(true);
     expect(claimed.refundRequired).toBe(true);
     expect(claimed.save).toHaveBeenCalled();
@@ -252,7 +253,7 @@ describe("handleGatewayResult: ghi nhận đúng 1 lần", () => {
     jest.spyOn(Payment, "findOne").mockResolvedValue(paymentDoc());
     const upd = jest.spyOn(Payment, "updateOne").mockResolvedValue({});
     const resUpd = jest.spyOn(Reservation, "findOneAndUpdate");
-    expect((await ctrl._handleGatewayResult({ ...base, amount: 1000 })).status).toBe("amount_mismatch");
+    expect((await settlement.handleGatewayResult({ ...base, amount: 1000 })).status).toBe("amount_mismatch");
     expect(upd.mock.calls[0][1]).toEqual(expect.objectContaining({ status: "FAILED" }));
     expect(resUpd).not.toHaveBeenCalled();
   });
@@ -260,14 +261,14 @@ describe("handleGatewayResult: ghi nhận đúng 1 lần", () => {
   test("khách hủy trên cổng → chỉ chuyển INIT sang FAILED", async () => {
     jest.spyOn(Payment, "findOne").mockResolvedValue(paymentDoc());
     const upd = jest.spyOn(Payment, "updateOne").mockResolvedValue({});
-    expect((await ctrl._handleGatewayResult({ ...base, success: false, code: "24" })).status).toBe("failed");
+    expect((await settlement.handleGatewayResult({ ...base, success: false, code: "24" })).status).toBe("failed");
     expect(upd.mock.calls[0][0]).toEqual({ _id: PAY_ID, status: "INIT" });
   });
 
   test("callback mang mã của cổng khác → không ghi nhận", async () => {
     jest.spyOn(Payment, "findOne").mockResolvedValue(paymentDoc({ provider: "MOMO" }));
     const claim = jest.spyOn(Payment, "findOneAndUpdate");
-    expect((await ctrl._handleGatewayResult(base)).status).toBe("not_found");
+    expect((await settlement.handleGatewayResult(base)).status).toBe("not_found");
     expect(claim).not.toHaveBeenCalled();
   });
 });

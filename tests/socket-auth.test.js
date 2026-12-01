@@ -1,9 +1,9 @@
 // Kiểm thử phân quyền Socket.io: xác thực handshake và phạm vi phát sự kiện.
 const jwt = require("jsonwebtoken");
 const config = require("../app/config");
-const User = require("../app/models/user.model");
-const { signAccessToken } = require("../app/utils/jwt");
-const socketModule = require("../app/socket");
+const User = require("../app/modules/user/user.model");
+const { signAccessToken } = require("../app/modules/auth/jwt");
+const socketModule = require("../app/core/realtime/socket");
 
 const USER_ID = "64b7f0c2a1b2c3d4e5f60718";
 const makeSocket = (token) => ({ handshake: { auth: token ? { token } : {} }, data: {} });
@@ -63,7 +63,7 @@ describe("emitEvent", () => {
       jest.doMock("socket.io", () => ({
         Server: jest.fn(() => ({ ...fakeIo, use: jest.fn(), on: jest.fn() })),
       }));
-      const mod = require("../app/socket");
+      const mod = require("../app/core/realtime/socket");
       mod.initSocket({});
 
       mod.emitEvent("tables:changed", { secret: 1 });

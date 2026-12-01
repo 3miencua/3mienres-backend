@@ -1,4 +1,4 @@
-const { createPaymentUrl, verifyCallback } = require("../app/utils/vnpay");
+const { createPaymentUrl, verifyCallback } = require("../app/integrations/vnpay/vnpay");
 
 const config = {
   tmnCode: "TESTTMN",

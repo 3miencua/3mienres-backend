@@ -1,4 +1,4 @@
-const { generateVietQRUrl, generateCheckInQRUrl } = require("../app/utils/vietqr");
+const { generateVietQRUrl, generateCheckInQRUrl } = require("../app/integrations/vietqr/vietqr");
 
 describe("vietqr utils", () => {
   test("không sinh QR khi số tiền <= 0", () => {
