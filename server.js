@@ -1,11 +1,11 @@
 const http = require("http");
+const mongoose = require("mongoose");
 const app = require("./app");
 const config = require("./app/config");
-const mongoose = require("mongoose");
-const { initSocket } = require("./app/socket");
-const { startReservationCronJob } = require("./app/jobs/reservation-cron");
+const { initSocket } = require("./app/core/realtime/socket");
+const workers = require("./app/workers");
 
-// Kết nối tới MongoDB & khởi chạy HTTP Server (kèm Socket.io)
+// Kết nối MongoDB rồi khởi chạy HTTP server (kèm Socket.io) và các worker nền
 async function startServer() {
   try {
     console.log("Đang kết nối tới MongoDB...");
@@ -15,18 +15,15 @@ async function startServer() {
     const server = http.createServer(app);
     initSocket(server);
 
-    // Kích hoạt background cron quét No-Show định kỳ
-    startReservationCronJob();
+    // Server thường trực thì tự chạy worker; khi deploy serverless đặt DISABLE_WORKERS=true và dùng POST /internal/tick
+    if (process.env.DISABLE_WORKERS !== "true") workers.startAll();
 
     const PORT = config.port || 3000;
-    server.listen(PORT, () => {
-      console.log(`Server đang chạy trên cổng ${PORT}`);
-    });
+    server.listen(PORT, () => console.log(`Server đang chạy trên cổng ${PORT}`));
   } catch (error) {
     console.error("Lỗi kết nối tới MongoDB:", error);
     process.exit(1);
   }
 }
 
-// Gọi hàm khởi động server
 startServer();
