@@ -9,7 +9,7 @@
 // - Mọi sự kiện khác (feedback, tồn kho, ...) mặc định chỉ gửi vào room "staff".
 
 const jwt = require("jsonwebtoken");
-const config = require("./config");
+const config = require("../../config");
 
 const STAFF_ROLES = ["staff", "manager", "admin"];
 const STAFF_ROOM = "staff";
@@ -35,7 +35,7 @@ async function authenticateSocket(socket, next) {
     if (decoded.type !== "access") return next();
 
     // Nạp model khi cần để tránh vòng phụ thuộc lúc khởi động
-    const User = require("./models/user.model");
+    const User = require("../../modules/user/user.model");
     const user = await User.findById(decoded.id).select("role isActive");
     if (!user || user.isActive === false) return next();
 
