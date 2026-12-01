@@ -24,6 +24,8 @@ exports.list = async (query) => {
   const filter = {};
   if (query.category) filter.category = query.category;
   if (query.region) filter.region = query.region;
+  if (query.status) filter.status = query.status;
+  if (query.channel) filter.channels = query.channel;
   Object.assign(filter, buildSearchFilter(query.search && escapeRegex(query.search), ["name", "description", "region"]));
 
   const { page, limit, skip } = getPagination(query);
@@ -54,6 +56,7 @@ exports.getById = async (id) => {
 exports.create = async (data) => {
   await assertCategory(data.category);
   const slug = slugify(data.name);
+  const dishStatus = data.status || "AVAILABLE";
   if (await Dish.exists({ $or: [{ name: data.name }, { slug }] })) {
     throw AppError.of("DUPLICATE_VALUE", `Món ăn '${data.name}' đã tồn tại trong thực đơn`);
   }
@@ -65,7 +68,9 @@ exports.create = async (data) => {
     image: data.image || "", // rỗng: FE hiện ảnh skeleton
     images: data.images || [],
     isFeatured: Boolean(data.isFeatured),
-    availability: true,
+    status: dishStatus,
+    channels: data.channels || ["DINE_IN", "TAKEAWAY"],
+    availability: dishStatus === "AVAILABLE",
   });
   return withCategory(Dish.findById(dish._id));
 };
@@ -89,7 +94,11 @@ exports.update = async (id, changes) => {
   if (image) dish.image = image;
   if (images && images.length > 0) dish.images = images;
   Object.assign(dish, rest);
-
+  if (rest.status) {
+    dish.availability = rest.status === "AVAILABLE";
+  } else if (rest.availability !== undefined) {
+    dish.status = rest.availability ? "AVAILABLE" : "SOLD_OUT";
+  }
   await dish.save();
   return withCategory(Dish.findById(dish._id));
 };
@@ -97,6 +106,7 @@ exports.update = async (id, changes) => {
 exports.toggleAvailability = async (id) => {
   const dish = await findOrFail(id);
   dish.availability = !dish.availability;
+  dish.status = dish.availability ? "AVAILABLE" : "SOLD_OUT";
   await dish.save();
   return dish;
 };

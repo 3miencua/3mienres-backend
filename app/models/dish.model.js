@@ -66,6 +66,16 @@ const dishSchema = new mongoose.Schema({
     enum: ["KITCHEN", "BAR"],
     default: "KITCHEN",
   },
+  status: {
+    type: String,
+    enum: ["AVAILABLE", "SOLD_OUT", "HIDDEN"],
+    default: "AVAILABLE",
+  },
+  channels: {
+    type: [String],
+    enum: ["DINE_IN", "TAKEAWAY"],
+    default: ["DINE_IN", "TAKEAWAY"],
+  },
   createdAt: {
     type: Date,
     default: Date.now,
