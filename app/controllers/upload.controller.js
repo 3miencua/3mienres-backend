@@ -1,8 +1,10 @@
 const AppError = require("../errors/app-error");
 const { ok } = require("../utils/response");
-const storage = require("../integrations/storage/local-disk");
+const r2 = require("../integrations/storage/r2");
 
-exports.uploadImage = async (req, res) => {
-  if (!req.file) throw AppError.of("UPLOAD_INVALID_FILE", "Vui lòng chọn 1 file hình ảnh để tải lên");
-  return ok(res, { url: storage.publicUrl(req.file.filename), filename: req.file.filename }, { message: "Tải ảnh lên thành công!" });
+exports.createPresignedUrl = async (req, res) => {
+  const { folder, region, name, contentType, size } = req.body;
+  const key = r2.buildObjectKey({ folder, region, name, contentType, size });
+  const data = await r2.createPresignedUploadUrl({ key, contentType });
+  return ok.apply(res, data, { message: "Tao link upload R2 thanh cong" });
 };

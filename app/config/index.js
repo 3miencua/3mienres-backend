@@ -40,6 +40,13 @@ const config = {
     redirectUrl: process.env.MOMO_REDIRECT_URL || "http://localhost:3000/api/payments/momo/callback",
     ipnUrl: process.env.MOMO_IPN_URL || "http://localhost:3000/api/payments/momo/ipn",
   },
+  r2: {
+    accountId: process.env.R2_ACCOUNT_ID || "",
+    accessKeyId: process.env.R2_ACCESS_KEY_ID || "",
+    secretAccessKey: process.env.R2_SECRET_ACCESS_KEY || "",
+    bucket: process.env.R2_BUCKET_NAME || "3mienres",
+    assetBaseUrl: process.env.ASSET_BASE_URL || "",
+  }
 };
 
 // Origin được phép gọi API kèm credentials (dùng chung cho CORS, Socket.io và kiểm tra CSRF)
