@@ -1,5 +1,5 @@
 const jwt = require("jsonwebtoken");
-const config = require("../config");
+const config = require("../../config");
 
 // Access token: thời hạn ngắn, dùng cho mọi request API.
 // Refresh token không còn là JWT — xem utils/refresh-token.js (token ngẫu nhiên, lưu hash trong DB).

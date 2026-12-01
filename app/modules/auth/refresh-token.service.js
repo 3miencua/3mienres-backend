@@ -1,8 +1,8 @@
 // Quản lý refresh token: cấp mới, xoay vòng (rotation), phát hiện dùng lại (replay), thu hồi,
 // và đọc/ghi cookie HttpOnly chứa refresh token.
 const crypto = require("crypto");
-const RefreshToken = require("../models/refresh-token.model");
-const config = require("../config");
+const RefreshToken = require("./refresh-token.model");
+const config = require("../../config");
 
 const IDLE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 ngày không dùng thì hết hạn
 const ABSOLUTE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // tối đa 30 ngày kể từ lúc đăng nhập
