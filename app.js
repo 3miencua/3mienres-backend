@@ -3,17 +3,17 @@ const express = require("express");
 const cors = require("cors");
 const morgan = require("morgan");
 const helmet = require("helmet");
-const config = require("./app/config");
+const config = require("./app/config/index");
 
-const requestCase = require("./app/core/middlewares/request-case");
-const { generalLimiter, authLimiter } = require("./app/core/middlewares/rate-limit");
-const notFound = require("./app/core/middlewares/not-found");
-const errorHandler = require("./app/core/errors/error-handler");
-const { ok } = require("./app/core/http/response");
+const requestCase = require("./app/middlewares/request-case");
+const { generalLimiter, authLimiter } = require("./app/middlewares/rate-limit");
+const notFound = require("./app/middlewares/not-found");
+const errorHandler = require("./app/errors/error-handler");
+const { ok } = require("./app/utils/response");
 
-const webhookRouter = require("./app/webhooks");
-const internalRouter = require("./app/workers/internal.routes");
-const apiRouter = require("./app/modules");
+const webhookRouter = require("./app/routes/webhook.routes");
+const internalRouter = require("./app/routes/internal.routes");
+const apiRouter = require("./app/routes/index");
 
 const app = express();
 

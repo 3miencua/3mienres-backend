@@ -3,7 +3,7 @@
 const path = require("path");
 const fs = require("fs");
 const multer = require("multer");
-const AppError = require("../../core/errors/app-error");
+const AppError = require("../../errors/app-error");
 const slugify = require("../../utils/slugify");
 
 const UPLOAD_DIR = path.join(__dirname, "../../../public/uploads/dishes");
