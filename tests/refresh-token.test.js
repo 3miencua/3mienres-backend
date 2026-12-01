@@ -1,12 +1,12 @@
 // Kiểm thử xoay vòng refresh token, phát hiện dùng lại (replay) và đọc cookie.
-const RefreshToken = require("../app/modules/auth/refresh-token.model");
+const RefreshToken = require("../app/models/refresh-token.model");
 const {
   RefreshError,
   hashToken,
   issueRefreshToken,
   rotateRefreshToken,
   readRefreshCookie,
-} = require("../app/modules/auth/refresh-token.service");
+} = require("../app/services/refresh-token.service");
 
 const USER_ID = "64b7f0c2a1b2c3d4e5f60718";
 const future = (ms) => new Date(Date.now() + ms);

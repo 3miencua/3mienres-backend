@@ -1,4 +1,4 @@
-const { isTimeOverlap } = require("../app/modules/table/table-engine");
+const { isTimeOverlap } = require("../app/services/table-engine");
 
 describe("table engine - isTimeOverlap", () => {
   test("nhận diện 2 khung giờ trùng nhau", () => {

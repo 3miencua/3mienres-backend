@@ -1,7 +1,7 @@
-jest.mock("../app/modules/setting/setting.model", () => ({ findOne: jest.fn() }));
+jest.mock("../app/models/setting.model", () => ({ findOne: jest.fn() }));
 
-const RestaurantSetting = require("../app/modules/setting/setting.model");
-const sp = require("../app/modules/reservation/seating-policy");
+const RestaurantSetting = require("../app/models/setting.model");
+const sp = require("../app/services/seating-policy");
 
 // Giờ Việt Nam. 2026-12-04 là thứ 6, 2026-12-02 là thứ 4
 const VN = (date, hhmm) => new Date(`${date}T${hhmm}:00+07:00`);

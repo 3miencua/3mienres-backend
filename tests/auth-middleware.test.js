@@ -1,6 +1,6 @@
-const { restrictTo, protect } = require("../app/core/middlewares/auth");
+const { restrictTo, protect } = require("../app/middlewares/auth");
 const jwt = require("jsonwebtoken");
-const config = require("../app/config");
+const config = require("../app/config/index");
 
 describe("Auth Middleware Unit Tests", () => {
   describe("restrictTo middleware", () => {

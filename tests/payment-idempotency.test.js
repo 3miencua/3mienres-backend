@@ -1,15 +1,15 @@
 // Kiểm thử chống trả trùng của luồng thanh toán online:
 // Idempotency-Key khi tạo link, quyền sở hữu đơn, và ghi nhận callback/IPN chỉ 1 lần.
-jest.mock("../app/core/realtime/socket", () => ({ emitEvent: jest.fn() }));
-jest.mock("../app/modules/invoice/invoice.service", () => ({ finalizeSession: jest.fn() }));
+jest.mock("../app/realtime/socket", () => ({ emitEvent: jest.fn() }));
+jest.mock("../app/services/invoice.service", () => ({ finalizeSession: jest.fn() }));
 jest.mock("../app/integrations/email/notifier", () => ({ notifyDepositConfirmed: jest.fn() }));
 
-const Reservation = require("../app/modules/reservation/reservation.model");
-const Payment = require("../app/modules/payment/payment.model");
+const Reservation = require("../app/models/reservation.model");
+const Payment = require("../app/models/payment.model");
 const vnpay = require("../app/integrations/vnpay/vnpay");
 const momo = require("../app/integrations/momo/momo");
-const ctrl = require("../app/modules/payment/payment.controller");
-const settlement = require("../app/modules/payment/payment-settlement.service");
+const ctrl = require("../app/controllers/payment.controller");
+const settlement = require("../app/services/payment-settlement.service");
 
 const RES_ID = "64b7f0c2a1b2c3d4e5f60718";
 const USER_ID = "64b7f0c2a1b2c3d4e5f60799";

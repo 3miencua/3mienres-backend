@@ -1,4 +1,4 @@
-const DiningSession = require("../app/modules/dining-session/dining-session.model");
+const DiningSession = require("../app/models/dining-session.model");
 
 describe("DiningSession Merge & Extended Unit Tests", () => {
   test("DiningSession schema lưu đúng thông tin nhiều bàn và ghi chú gộp", () => {

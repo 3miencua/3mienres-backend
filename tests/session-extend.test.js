@@ -1,15 +1,15 @@
-jest.mock("../app/modules/dining-session/dining-session.model", () => ({ findById: jest.fn(), find: jest.fn() }));
-jest.mock("../app/modules/reservation/reservation.model", () => ({ find: jest.fn() }));
-jest.mock("../app/modules/table/table.model", () => ({ find: jest.fn() }));
-jest.mock("../app/modules/setting/setting.model", () => ({ findOne: jest.fn() }));
-jest.mock("../app/core/realtime/socket", () => ({ emitEvent: jest.fn() }));
-jest.mock("../app/modules/audit/audit.service", () => ({ log: jest.fn() }));
+jest.mock("../app/models/dining-session.model", () => ({ findById: jest.fn(), find: jest.fn() }));
+jest.mock("../app/models/reservation.model", () => ({ find: jest.fn() }));
+jest.mock("../app/models/table.model", () => ({ find: jest.fn() }));
+jest.mock("../app/models/setting.model", () => ({ findOne: jest.fn() }));
+jest.mock("../app/realtime/socket", () => ({ emitEvent: jest.fn() }));
+jest.mock("../app/services/audit.service", () => ({ log: jest.fn() }));
 
-const DiningSession = require("../app/modules/dining-session/dining-session.model");
-const Reservation = require("../app/modules/reservation/reservation.model");
-const Table = require("../app/modules/table/table.model");
-const RestaurantSetting = require("../app/modules/setting/setting.model");
-const service = require("../app/modules/dining-session/dining-session.service");
+const DiningSession = require("../app/models/dining-session.model");
+const Reservation = require("../app/models/reservation.model");
+const Table = require("../app/models/table.model");
+const RestaurantSetting = require("../app/models/setting.model");
+const service = require("../app/services/dining-session.service");
 
 // Chuỗi query giả: .sort().select() hoặc .select() rồi await
 const chain = (value) => {

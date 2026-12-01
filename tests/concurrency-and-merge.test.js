@@ -1,21 +1,21 @@
-jest.mock("../app/modules/table/table.model", () => ({
+jest.mock("../app/models/table.model", () => ({
   find: jest.fn(),
   updateMany: jest.fn(),
 }));
-jest.mock("../app/modules/table/table-connection.model", () => ({
+jest.mock("../app/models/table-connection.model", () => ({
   find: jest.fn(),
 }));
-jest.mock("../app/modules/reservation/reservation.model", () => ({
+jest.mock("../app/models/reservation.model", () => ({
   find: jest.fn(),
   findOne: jest.fn(),
 }));
-jest.mock("../app/modules/dining-session/dining-session.model", () => ({
+jest.mock("../app/models/dining-session.model", () => ({
   find: jest.fn(),
 }));
 
-const Table = require("../app/modules/table/table.model");
-const TableConnection = require("../app/modules/table/table-connection.model");
-const tableEngine = require("../app/modules/table/table-engine");
+const Table = require("../app/models/table.model");
+const TableConnection = require("../app/models/table-connection.model");
+const tableEngine = require("../app/services/table-engine");
 
 describe("Phase 2 - Area Constraint & Concurrency Tests", () => {
   beforeEach(() => {

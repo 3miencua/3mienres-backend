@@ -1,5 +1,5 @@
-const Feedback = require("../app/modules/feedback/feedback.model");
-const Review = require("../app/modules/review/review.model");
+const Feedback = require("../app/models/feedback.model");
+const Review = require("../app/models/review.model");
 
 describe("Review & Feedback Unit Tests", () => {
   test("Feedback Schema có các trường bắt buộc và enum hợp lệ", () => {

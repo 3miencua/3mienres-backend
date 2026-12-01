@@ -1,18 +1,18 @@
 // Kiểm thử chọn phương thức trả cọc và thẻ đã lưu (VNPay Token):
 // đúng mã ngân hàng, chỉ chủ thẻ dùng được thẻ, lưu thẻ đúng tài khoản, xóa thẻ không để lại token.
-jest.mock("../app/core/realtime/socket", () => ({ emitEvent: jest.fn() }));
-jest.mock("../app/modules/invoice/invoice.service", () => ({ finalizeSession: jest.fn() }));
+jest.mock("../app/realtime/socket", () => ({ emitEvent: jest.fn() }));
+jest.mock("../app/services/invoice.service", () => ({ finalizeSession: jest.fn() }));
 jest.mock("../app/integrations/email/notifier", () => ({ notifyDepositConfirmed: jest.fn() }));
 
-const config = require("../app/config");
-const Reservation = require("../app/modules/reservation/reservation.model");
-const Payment = require("../app/modules/payment/payment.model");
-const SavedCard = require("../app/modules/payment/saved-card.model");
+const config = require("../app/config/index");
+const Reservation = require("../app/models/reservation.model");
+const Payment = require("../app/models/payment.model");
+const SavedCard = require("../app/models/saved-card.model");
 const vnpay = require("../app/integrations/vnpay/vnpay");
 const vnpayToken = require("../app/integrations/vnpay/vnpay-token");
-const ctrl = require("../app/modules/payment/payment.controller");
-const webhook = require("../app/webhooks/payment-gateway.webhook");
-const cardService = require("../app/modules/payment/saved-card.service");
+const ctrl = require("../app/controllers/payment.controller");
+const webhook = require("../app/controllers/payment-webhook.controller");
+const cardService = require("../app/services/saved-card.service");
 
 const RES_ID = "64b7f0c2a1b2c3d4e5f60718";
 const USER_ID = "64b7f0c2a1b2c3d4e5f60799";

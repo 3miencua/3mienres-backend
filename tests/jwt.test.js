@@ -1,6 +1,6 @@
 const jwt = require("jsonwebtoken");
-const config = require("../app/config");
-const { signAccessToken, signtoken } = require("../app/modules/auth/jwt");
+const config = require("../app/config/index");
+const { signAccessToken, signtoken } = require("../app/utils/jwt");
 
 describe("JWT Utils Unit Tests", () => {
   test("signAccessToken sinh access token hợp lệ", () => {
