@@ -125,5 +125,6 @@ exports.remove = async (id) => {
     );
   }
   await dish.deleteOne();
+  await r2.deleteObject(dish.image);
   return dish;
 };

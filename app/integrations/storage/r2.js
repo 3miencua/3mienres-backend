@@ -1,5 +1,5 @@
 const path = require("path");
-const { S3Client, PutObjectCommand } = require("@aws-sdk/client-s3");
+const { S3Client, PutObjectCommand, DeleteObjectCommand } = require("@aws-sdk/client-s3");
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 const config = require("../../config");
 const slugify = require("../../utils/slugify");
@@ -56,7 +56,17 @@ const createPresignedUploadUrl = async ({ key, contentType, expiresIn = 300 }) =
     const publicUrl = config.r2.assetBaseUrl ? `${config.r2.assetBaseUrl}/${key}` : key;
     return { uploadUrl, key, publicUrl, expiresIn };
 };
-
+const deleteObject = async (key) => {
+    if (!key || key.startsWith("http") || key.startsWith("/")) return false;
+    try {
+        const client = createR2Client();
+        await client.send(new DeleteObjectCommand({ Bucket: config.r2.bucket, Key: key }));
+        return true;
+    } catch (err) {
+        console.warn(`[R2] Không thể xóa object ${key}:`, err.message);
+        return false;
+    }
+};
 module.exports = {
     ALLOWED_TYPES,
     MAX_SIZE_BYTES,
