@@ -25,5 +25,7 @@ router.use("/upload", require("./upload.routes")); // đường dẫn cũ, giữ
 router.use("/settings", require("./setting.routes"));
 router.use("/dashboard", require("./dashboard.routes"));
 router.use("/audit-logs", require("./audit.routes"));
+router.use("/set-menus", require("./set-menu.routes"));
+
 
 module.exports = router;
