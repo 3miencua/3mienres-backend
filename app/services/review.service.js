@@ -26,12 +26,12 @@ const findOrFail = async (id) => {
 };
 
 // Mỗi khách chỉ có 1 đánh giá cho 1 món: đánh giá lại thì ghi đè
-exports.upsert = async (userId, { dishId, rating, comment }) => {
+exports.upsert = async (userId, { dishId, rating, comment, images = [] }) => {
   if (!(await Dish.exists({ _id: dishId }))) throw AppError.of("DISH_NOT_FOUND", "Món ăn này không tồn tại");
 
   const review = await Review.findOneAndUpdate(
     { user: userId, dish: dishId },
-    { rating, comment: comment || "", status: "VISIBLE" },
+    { rating, comment: comment || "", images, status: "VISIBLE" },
     { new: true, upsert: true, setDefaultsOnInsert: true, runValidators: true },
   );
   await recalculateDishRating(dishId);
@@ -78,7 +78,18 @@ exports.remove = async (id) => {
   await review.deleteOne();
   await recalculateDishRating(review.dish);
 };
-
+exports.listFeaturedWithImages = async (limit = 6) => {
+  return Review.find({
+    status: "VISIBLE",
+    rating: { $gte: 4 },
+    "images.0": { $exists: true }, // Mẹo MongoDB: mảng images có ít nhất 1 phần tử!
+  })
+    .populate("user", "name")
+    .populate("dish", "name slug image")
+    .sort({ createdAt: -1 })
+    .limit(limit)
+    .lean();
+};
 exports.stats = async () => {
   const rows = await Review.aggregate([{ $group: { _id: { rating: "$rating", status: "$status" }, count: { $sum: 1 } } }]);
   const starCounts = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };

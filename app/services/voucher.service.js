@@ -68,3 +68,18 @@ exports.check = async ({ code, orderValue = 0 }) => {
     discount: roundMoney(computeDiscount(voucher, orderValue)),
   };
 };
+
+exports.listPublic = async ({ scope } = {}) => {
+  const now = new Date();
+  const filter = {
+    isActive: true,
+    deletedAt: null,
+    startDate: { $lte: now },
+    endDate: { $gte: now },
+    $or: [{ usageLimit: 0 }, { $expr: { $lt: ["$usedCount", "$usageLimit"] } }],
+  };
+  if (scope && scope !== "ALL") {
+    filter.scope = { $in: ["ALL", scope] };
+  }
+  return Voucher.find(filter).sort({ endDate: 1 }).lean();
+};

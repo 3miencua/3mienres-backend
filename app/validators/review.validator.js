@@ -5,6 +5,7 @@ exports.dishParams = z.object({ dishId: objectId });
 
 exports.createReview = z.object({
   dishId: objectId,
+  images: z.array(z.string().trim().min(1)).max(4, "Tối đa 4 ảnh cho mỗi đánh giá").optional().default([]),
   rating: z.coerce
     .number({ required_error: "Vui lòng chọn số sao đánh giá (từ 1 đến 5 sao)" })
     .int("Số sao đánh giá phải là số nguyên từ 1 đến 5")

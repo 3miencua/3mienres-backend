@@ -16,7 +16,7 @@ const voucherSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ["PERCENT", "FIXED"],
+      enum: ["PERCENT", "FIXED", "FREESHIP"],
       required: true, // PERCENT: giảm theo %, FIXED: giảm số tiền cố định
     },
     value: {
@@ -37,6 +37,15 @@ const voucherSchema = new mongoose.Schema(
     usageLimit: { type: Number, default: 0 }, // 0 = không giới hạn lượt dùng
     usedCount: { type: Number, default: 0 },
     isActive: { type: Boolean, default: true },
+    scope: {
+      type: String,
+      enum: ["ALL", "DINE_IN", "TAKEAWAY"],
+      default: "ALL",
+    },
+    deletedAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true },
 );
