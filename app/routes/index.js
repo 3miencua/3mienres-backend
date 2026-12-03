@@ -26,6 +26,6 @@ router.use("/settings", require("./setting.routes"));
 router.use("/dashboard", require("./dashboard.routes"));
 router.use("/audit-logs", require("./audit.routes"));
 router.use("/set-menus", require("./set-menu.routes"));
-
+router.use("/takeaway", require("./takeaway.routes"));
 
 module.exports = router;
