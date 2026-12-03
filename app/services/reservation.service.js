@@ -186,12 +186,6 @@ exports.track = async (code, phone) => {
   }
 
   const settings = await getRestaurantPaymentSettings();
-  const preOrder = await pricePreOrder(input.preOrderDishes);
-let depositAmount = calcDeposit({
-  paymentMode: input.paymentMode,
-  preOrderTotal: preOrder.total,
-  defaultDeposit: settings.defaultDeposit,
-});
   return {
     reservation,
     checkInQrUrl: generateCheckInQRUrl(reservation.reservationCode),
