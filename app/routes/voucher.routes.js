@@ -7,6 +7,7 @@ const { protect, restrictTo } = require("../middlewares/auth");
 const router = express.Router();
 
 // Kiểm tra & tính giảm giá (công khai)
+router.get("/public", controller.listPublic);
 router.post("/validate", validate({ body: schema.validateVoucher }), controller.check);
 
 router.use(protect, restrictTo("manager", "admin"));

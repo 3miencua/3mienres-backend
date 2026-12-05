@@ -10,3 +10,6 @@ exports.list = async (req, res) => {
 };
 
 exports.check = async (req, res) => ok(res, await voucherService.check(req.body));
+
+exports.listPublic = async (req, res) =>
+  ok(res, await voucherService.listPublic({ scope: req.query.scope }));
