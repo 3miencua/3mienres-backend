@@ -2,6 +2,7 @@
 const User = require("../models/user.model");
 const AppError = require("../errors/app-error");
 const { signAccessToken } = require("../utils/jwt");
+const { pickRandomAvatar, isLegacyAvatar } = require("../utils/avatars");
 const {
   RefreshError,
   issueRefreshToken,
@@ -29,6 +30,11 @@ exports.login = async ({ email, password }, { userAgent } = {}) => {
   if (!user) throw AppError.of("AUTH_INVALID_CREDENTIALS");
   if (user.isActive === false) throw AppError.of("AUTH_ACCOUNT_LOCKED");
   if (!(await user.comparePassword(password))) throw AppError.of("AUTH_INVALID_CREDENTIALS");
+
+  if (isLegacyAvatar(user.avatar)) {
+    user.avatar = pickRandomAvatar();
+    await user.save({ validateBeforeSave: false });
+  }
 
   return buildSession(user, await issueRefreshToken(user._id, { userAgent }));
 };

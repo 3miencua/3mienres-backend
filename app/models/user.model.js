@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
+const { pickRandomAvatar } = require("../utils/avatars");
 
 const userSchema = new mongoose.Schema(
   {
@@ -32,7 +33,7 @@ const userSchema = new mongoose.Schema(
     },
     avatar: {
       type: String,
-      default: "default-avatar.png",
+      default: () => pickRandomAvatar(),
     },
     // Tích lũy điểm & Hạng thành viên (Loyalty Rank Program)
     totalSpent: {
