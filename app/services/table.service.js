@@ -3,6 +3,7 @@ const TableConnection = require("../models/table-connection.model");
 const Area = require("../models/area.model");
 const Reservation = require("../models/reservation.model");
 const tableEngine = require("./table-engine");
+const seatingPolicy = require("./seating-policy");
 const AppError = require("../errors/app-error");
 const { emitEvent } = require("../realtime/socket");
 const { escapeRegex } = require("../utils/escapeRegex");
@@ -82,10 +83,16 @@ exports.getById = async (id) => {
 
 // Bàn trống trong khung giờ + gợi ý cụm bàn ghép khi không có bàn đơn đủ chỗ
 exports.checkAvailability = async ({ startAt, endAt, guestsCount }) => {
-  const occupied = await tableEngine.getOccupiedTableIds(startAt, endAt);
-  const tables = await Table.find({ isActive: true, status: { $ne: "MAINTENANCE" } }).populate("area", "name");
+  const [occupied, seating, tables] = await Promise.all([
+    tableEngine.getOccupiedTableIds(startAt, endAt),
+    seatingPolicy.loadSeatingPolicy(),
+    Table.find({ isActive: true, status: { $ne: "MAINTENANCE" } }).populate("area", "name"),
+  ]);
 
-  const availableTables = tables.filter((t) => !occupied.has(t._id.toString()));
+  const rawAvailable = tables.filter((t) => !occupied.has(t._id.toString()));
+  const { bookable: availableTables, held } = seatingPolicy.holdSpareTables(rawAvailable, tables, startAt, seating);
+  const heldTableIds = held.map((t) => t._id.toString());
+
   const singleMatches = availableTables.filter((t) => t.capacity >= guestsCount);
   const suggestedCombinations =
     singleMatches.length === 0 || guestsCount > 10 ? await tableEngine.findCombinations(availableTables, guestsCount) : [];
@@ -93,7 +100,8 @@ exports.checkAvailability = async ({ startAt, endAt, guestsCount }) => {
   return {
     query: { startAt, endAt, guestsCount },
     totalAvailableCount: availableTables.length,
-    occupiedTableIds: [...occupied],
+    occupiedTableIds: [...new Set([...occupied, ...heldTableIds])],
+    heldTableIds,
     availableTables,
     singleMatches,
     suggestedCombinations,
